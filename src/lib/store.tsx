@@ -1,0 +1,157 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
+import { DEFAULT_SETTINGS, priceProduct } from "./pricing";
+import type {
+  Account,
+  CartItem,
+  Order,
+  PricingSettings,
+  Product,
+  ProductRequest,
+  ShippingMethod,
+  SupportTicket,
+} from "./types";
+
+/**
+ * Client-side data layer. Everything persists in this browser's localStorage
+ * so the whole storefront and admin work end-to-end without a server.
+ * Each slice maps 1:1 to a future PostgreSQL table behind a REST API;
+ * swap these setters for fetch calls when the backend lands.
+ */
+
+export type SourceFilter = "ALL" | "US" | "UK";
+export type Category = { id: string; name: string; blurb: string; subcategories: string[] };
+
+interface State {
+  products: Product[];
+  categories: Category[];
+  settings: PricingSettings;
+  cart: CartItem[];
+  wishlist: string[];
+  orders: Order[];
+  requests: ProductRequest[];
+  tickets: SupportTicket[];
+  account: Account | null;
+  customers: Account[];
+  source: SourceFilter;
+}
+
+const initial: State = {
+  products: SAMPLE_PRODUCTS,
+  categories: CATEGORIES,
+  settings: DEFAULT_SETTINGS,
+  cart: [],
+  wishlist: [],
+  orders: [],
+  requests: [],
+  tickets: [],
+  account: null,
+  customers: [],
+  source: "ALL",
+};
+
+const KEY = "honest-imports:v1";
+
+interface Ctx extends State {
+  hydrated: boolean;
+  /** Client clock, set after mount (null during prerender). */
+  now: number | null;
+  set: <K extends keyof State>(k: K, v: State[K] | ((prev: State[K]) => State[K])) => void;
+  product: (id: string) => Product | undefined;
+  addToCart: (id: string, method: ShippingMethod, qty?: number) => void;
+  updateCart: (id: string, patch: Partial<CartItem>) => void;
+  removeFromCart: (id: string) => void;
+  toggleWishlist: (id: string) => void;
+  price: (p: Product, m: ShippingMethod) => ReturnType<typeof priceProduct>;
+  resetDemo: () => void;
+}
+
+const StoreContext = createContext<Ctx | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<State>(initial);
+  const [hydrated, setHydrated] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<State>;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time load from localStorage after mount
+        setState((s) => ({ ...s, ...saved, settings: { ...s.settings, ...saved.settings } }));
+      }
+    } catch {
+      /* corrupt storage: start fresh */
+    }
+    loaded.current = true;
+    setHydrated(true);
+    setNow(Date.now());
+  }, []);
+
+  useEffect(() => {
+    if (!loaded.current) return;
+    localStorage.setItem(KEY, JSON.stringify(state));
+  }, [state]);
+
+  const set: Ctx["set"] = useCallback((k, v) => {
+    setState((s) => ({
+      ...s,
+      [k]: typeof v === "function" ? (v as (p: unknown) => unknown)(s[k]) : v,
+    }));
+  }, []);
+
+  const value = useMemo<Ctx>(() => {
+    const byId = new Map(state.products.map((p) => [p.id, p]));
+    return {
+      ...state,
+      hydrated,
+      now,
+      set,
+      product: (id) => byId.get(id),
+      addToCart: (id, method, qty = 1) =>
+        set("cart", (c) => {
+          const found = c.find((i) => i.productId === id);
+          if (found)
+            return c.map((i) => (i.productId === id ? { ...i, qty: i.qty + qty, method } : i));
+          return [...c, { productId: id, qty, method }];
+        }),
+      updateCart: (id, patch) =>
+        set("cart", (c) => c.map((i) => (i.productId === id ? { ...i, ...patch } : i))),
+      removeFromCart: (id) => set("cart", (c) => c.filter((i) => i.productId !== id)),
+      toggleWishlist: (id) =>
+        set("wishlist", (w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id])),
+      price: (p, m) => priceProduct(state.settings, p, m),
+      resetDemo: () => {
+        localStorage.removeItem(KEY);
+        setState(initial);
+      },
+    };
+  }, [state, hydrated, now, set]);
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore() {
+  const c = useContext(StoreContext);
+  if (!c) throw new Error("useStore outside StoreProvider");
+  return c;
+}
+
+export const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1296)
+    .toString(36)
+    .toUpperCase()
+    .padStart(2, "0")}`;

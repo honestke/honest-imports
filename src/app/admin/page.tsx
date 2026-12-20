@@ -1,0 +1,383 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { ConditionBadge } from "@/components/Badges";
+import { kes, money } from "@/lib/pricing";
+import { useStore } from "@/lib/store";
+import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
+import { PricingPanel } from "./PricingPanel";
+import { ProductEditor, blankProduct } from "./ProductEditor";
+
+const TABS = ["Overview", "Products", "Pricing", "Orders", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+type Tab = (typeof TABS)[number];
+
+const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
+
+function Stat({ k, v, sub }: { k: string; v: string | number; sub?: string }) {
+  return (
+    <div className="card p-4">
+      <div className="text-xs font-semibold text-slate-500">{k}</div>
+      <div className="mt-1 text-2xl font-extrabold text-navy-900 tabular-nums">{v}</div>
+      {sub && <div className="text-[11px] text-slate-400">{sub}</div>}
+    </div>
+  );
+}
+
+function Overview() {
+  const { orders, requests, products, price, product } = useStore();
+  const paid = orders.filter((o) => o.payment.status === "Confirmed");
+  const breakdown = (o: Order) =>
+    o.lines.map((l) => {
+      const p = product(l.productId);
+      return p ? { b: price(p, l.method), qty: l.qty } : null;
+    }).filter((x) => x !== null);
+  const sum = (os: Order[], f: (b: ReturnType<typeof price>) => number) =>
+    os.reduce((n, o) => n + breakdown(o).reduce((m, x) => m + f(x.b) * x.qty, 0), 0);
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Stat k="Total sales (paid)" v={kes(paid.reduce((n, o) => n + o.total, 0))} />
+        <Stat k="Total orders" v={orders.length} />
+        <Stat k="Pending orders" v={orders.filter((o) => o.payment.status === "Awaiting payment").length} sub="awaiting payment" />
+        <Stat k="Products sold" v={paid.reduce((n, o) => n + o.lines.reduce((m, l) => m + l.qty, 0), 0)} />
+        <Stat k="Import requests" v={requests.filter((r) => r.status === "New").length} sub="new" />
+        <Stat k="Total revenue (all orders)" v={kes(orders.reduce((n, o) => n + o.total, 0))} sub="incl. unpaid" />
+        <Stat k="Estimated margins" v={kes(sum(paid, (b) => b.margin))} sub="paid orders, current rates" />
+        <Stat k="Shipping revenue" v={kes(sum(paid, (b) => b.freight))} sub="paid orders" />
+        <Stat k="Orders in transit" v={orders.filter((o) => { const s = stageOf(o); return s >= 6 && s <= 9; }).length} />
+        <Stat k="Awaiting warehouse" v={orders.filter((o) => { const s = stageOf(o); return s >= 2 && s <= 3; }).length} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat k="Catalogue products" v={products.filter((p) => !p.tags.includes("customer-import")).length} />
+        <Stat k="Verified listings" v={products.filter((p) => p.verifiedAt).length} />
+        <Stat k="Sample-price listings" v={products.filter((p) => p.isSample).length} sub="replace with live prices" />
+      </div>
+      <div className="card p-5">
+        <h3 className="font-bold text-navy-900">Recent orders</h3>
+        <ul className="mt-3 divide-y text-sm">
+          {orders.slice(0, 6).map((o) => (
+            <li key={o.id} className="flex justify-between py-2"><span className="font-mono">{o.id}</span><span>{ORDER_STAGES[stageOf(o)]}</span><span className="font-semibold">{kes(o.total)}</span></li>
+          ))}
+          {!orders.length && <li className="py-2 text-slate-500">No orders yet.</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Products() {
+  const store = useStore();
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [url, setUrl] = useState("");
+  const [msg, setMsg] = useState("");
+  const [newCat, setNewCat] = useState("");
+  const list = store.products.filter((p) => `${p.name} ${p.brand} ${p.model} ${p.retailer}`.toLowerCase().includes(q.toLowerCase()));
+
+  async function importUrl(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg("Reading product page…");
+    const r = await fetch("/api/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
+    const j = await r.json();
+    if (!j.store) return setMsg(j.reason);
+    const p = blankProduct();
+    setEditing({
+      ...p,
+      name: j.data?.name ?? "",
+      brand: j.data?.brand ?? "",
+      model: j.data?.model ?? "",
+      supplierPrice: j.currencyMismatch ? 0 : (j.data?.price ?? 0),
+      image: j.data?.image,
+      description: j.data?.description ?? "",
+      condition: j.data?.condition ?? "Brand New",
+      country: j.store.country,
+      currency: j.store.country === "US" ? "USD" : "GBP",
+      retailer: j.store.name,
+      sourceUrl: url,
+      customsClass: j.classification?.customsClass ?? "general",
+    });
+    setMsg(j.reason ?? (j.missing?.length ? `Not found on page: ${j.missing.join(", ")} — fill these in.` : "Details loaded — check weight and size."));
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-2">
+        <input className="input max-w-xs py-2" placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search products" />
+        <button className="btn-primary" onClick={() => setEditing(blankProduct())}>+ Add product</button>
+        <form onSubmit={importUrl} className="flex flex-1 gap-2">
+          <input className="input py-2" type="url" required placeholder="Import from supplier URL" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Supplier URL" />
+          <button className="btn-outline">Import</button>
+        </form>
+      </div>
+      {msg && <p className="text-sm text-slate-600">{msg}</p>}
+
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs text-slate-500">
+            <tr><th className="p-3">Product</th><th className="p-3">Source</th><th className="p-3">Supplier price</th><th className="p-3">Landed (air/sea)</th><th className="p-3">Availability</th><th className="p-3">Verified</th><th className="p-3" /></tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id} className="border-t align-top">
+                <td className="p-3">
+                  <Link href={`/product/${p.id}`} className="font-semibold text-navy-900 hover:underline">{p.name}</Link>
+                  <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500"><ConditionBadge c={p.condition} /> {p.brand} · {p.category}{p.tags.includes("customer-import") && " · customer import"}</div>
+                </td>
+                <td className="p-3">{p.retailer}<div className="text-xs text-slate-500">{p.country} · {p.sellerType}</div></td>
+                <td className="p-3 tabular-nums">{money(p.supplierPrice, p.currency)}{p.isSample && <div className="text-[11px] text-gold-600">sample</div>}<div className="text-[11px] text-slate-400">checked {p.priceCheckedAt.slice(0, 10)}</div></td>
+                <td className="p-3 tabular-nums">{p.airEligible ? kes(store.price(p, "air").total) : "—"}<br />{p.seaEligible ? kes(store.price(p, "sea").total) : "—"}</td>
+                <td className="p-3">
+                  <select aria-label={`Availability of ${p.name}`} className="input w-auto py-1 text-xs" value={p.availability} onChange={(e) => store.set("products", (ps) => ps.map((x) => (x.id === p.id ? { ...x, availability: e.target.value as Product["availability"] } : x)))}>
+                    {["In Stock", "Limited", "On Request", "Unavailable"].map((a) => <option key={a}>{a}</option>)}
+                  </select>
+                </td>
+                <td className="p-3 text-xs">{p.verifiedAt ? <span className="text-emerald-700">✓ {p.verifiedAt}</span> : <span className="text-slate-400">No</span>}</td>
+                <td className="p-3 whitespace-nowrap">
+                  <button className="text-navy-700 hover:underline" onClick={() => setEditing(p)}>Edit</button>{" "}
+                  <button className="ml-2 text-red-700 hover:underline" onClick={() => { if (confirm(`Remove ${p.name} from the catalogue?`)) store.set("products", (ps) => ps.filter((x) => x.id !== p.id)); }}>Remove</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card p-5">
+        <h3 className="font-bold text-navy-900">Categories</h3>
+        <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+          {store.categories.map((c) => <li key={c.id} className="chip bg-navy-50 py-1 text-navy-700">{c.name} · {store.products.filter((p) => p.category === c.id).length}</li>)}
+        </ul>
+        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const id = newCat.toLowerCase().replace(/[^a-z0-9]+/g, "-"); if (!id || store.categories.some((c) => c.id === id)) return; store.set("categories", (cs) => [...cs, { id, name: newCat.trim(), blurb: "", subcategories: [newCat.trim()] }]); setNewCat(""); }}>
+          <input className="input max-w-xs py-2" placeholder="New category name" value={newCat} onChange={(e) => setNewCat(e.target.value)} aria-label="New category name" />
+          <button className="btn-outline">Add category</button>
+        </form>
+      </div>
+
+      {editing && <ProductEditor initial={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+function Orders() {
+  const store = useStore();
+  const [open, setOpen] = useState<string | null>(null);
+  const [ev, setEv] = useState({ stage: 1, note: "", reference: "" });
+  const upd = (id: string, f: (o: Order) => Order) => store.set("orders", (os) => os.map((o) => (o.id === id ? f(o) : o)));
+
+  return (
+    <div className="space-y-3">
+      {!store.orders.length && <p className="text-sm text-slate-500">No orders yet. Place one from the storefront to see it here.</p>}
+      {store.orders.map((o) => {
+        const s = stageOf(o);
+        return (
+          <div key={o.id} className="card p-4">
+            <button className="flex w-full flex-wrap items-center justify-between gap-3 text-left text-sm" onClick={() => { setOpen(open === o.id ? null : o.id); setEv({ stage: Math.min(s + 1, 10), note: "", reference: "" }); }} aria-expanded={open === o.id}>
+              <span className="font-mono font-bold">{o.id}</span>
+              <span>{o.customer.name} · {o.customer.phone}</span>
+              <span className={`chip ${o.payment.status === "Confirmed" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{o.payment.status}</span>
+              <span className="text-slate-600">{ORDER_STAGES[s]}</span>
+              <span className="font-semibold">{kes(o.total)}</span>
+            </button>
+            {open === o.id && (
+              <div className="mt-4 grid gap-5 border-t pt-4 text-sm md:grid-cols-2">
+                <div>
+                  <h4 className="font-bold text-navy-900">Items</h4>
+                  <ul className="mt-1">{o.lines.map((l) => <li key={l.productId}>{l.qty} × {l.name} ({l.method}) — {kes(l.unitEstimate)} each</li>)}</ul>
+                  <h4 className="mt-3 font-bold text-navy-900">Deliver to</h4>
+                  <p>{o.customer.address}, {o.customer.town}, {o.customer.county} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
+                  <h4 className="mt-3 font-bold text-navy-900">History</h4>
+                  <ul className="text-xs text-slate-600">{o.events.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("en-KE")} — {ORDER_STAGES[e.stage]}{e.reference && ` · ${e.reference}`}{e.note && ` · ${e.note}`}</li>)}</ul>
+                </div>
+                <div className="space-y-4">
+                  {o.payment.status !== "Confirmed" && (
+                    <form className="rounded-lg bg-emerald-50 p-3" onSubmit={(e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")); upd(o.id, (x) => ({ ...x, payment: { ...x.payment, status: "Confirmed", reference: ref }, events: x.events.some((v) => v.stage === 1) ? x.events : [...x.events, { stage: 1, at: new Date().toISOString(), reference: ref, note: "M-Pesa payment confirmed" }] })); }}>
+                      <label className="label" htmlFor={`ref-${o.id}`}>Confirm payment — M-Pesa receipt</label>
+                      <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Confirm</button></div>
+                    </form>
+                  )}
+                  <form className="rounded-lg bg-navy-50 p-3" onSubmit={(e) => { e.preventDefault(); upd(o.id, (x) => ({ ...x, events: [...x.events, { stage: ev.stage, at: new Date().toISOString(), note: ev.note || undefined, reference: ev.reference || undefined }] })); setEv({ stage: Math.min(ev.stage + 1, 10), note: "", reference: "" }); }}>
+                    <span className="label">Add tracking update</span>
+                    <select aria-label="Stage" className="input py-2" value={ev.stage} onChange={(e) => setEv({ ...ev, stage: Number(e.target.value) })}>
+                      {ORDER_STAGES.map((st, i) => <option key={st} value={i}>{i + 1}. {st}</option>)}
+                    </select>
+                    <div className="mt-2 flex gap-2">
+                      <input aria-label="Tracking reference" className="input py-2" placeholder="Reference (AWB, B/L, supplier order no.)" value={ev.reference} onChange={(e) => setEv({ ...ev, reference: e.target.value })} />
+                    </div>
+                    <input aria-label="Note" className="input mt-2 py-2" placeholder="Note for customer (optional)" value={ev.note} onChange={(e) => setEv({ ...ev, note: e.target.value })} />
+                    <button className="btn-primary mt-2">Add update</button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Customers() {
+  const { customers, orders } = useStore();
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Phone</th><th className="p-3">Orders</th><th className="p-3">Paid</th></tr></thead>
+        <tbody>
+          {customers.map((c) => {
+            const os = orders.filter((o) => o.customer.email.toLowerCase() === c.email.toLowerCase());
+            return (
+              <tr key={c.email} className="border-t"><td className="p-3 font-semibold">{c.name}</td><td className="p-3">{c.email}</td><td className="p-3">{c.phone}</td><td className="p-3">{os.length}</td><td className="p-3">{kes(os.filter((o) => o.payment.status === "Confirmed").reduce((n, o) => n + o.total, 0))}</td></tr>
+            );
+          })}
+          {!customers.length && <tr><td colSpan={5} className="p-3 text-slate-500">No customers yet.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Requests() {
+  const store = useStore();
+  return (
+    <div className="space-y-3">
+      {store.requests.map((r) => (
+        <div key={r.id} className="card grid gap-3 p-4 text-sm md:grid-cols-[1fr_260px]">
+          <div>
+            <div className="flex flex-wrap items-center gap-2"><b>{r.name}</b><span className="chip bg-navy-50 text-navy-700">{r.status}</span><span className="text-xs text-slate-500">{r.id} · {new Date(r.createdAt).toLocaleDateString("en-KE")}</span></div>
+            {r.url && <a href={r.url} target="_blank" rel="noreferrer noopener" className="block truncate text-navy-700 underline">{r.url}</a>}
+            <p className="text-slate-600">{r.description}</p>
+            <p className="text-xs text-slate-500">Country: {r.country} · Shipping: {r.method} · Contact: {r.contact} {r.info && `· ${r.info}`}</p>
+          </div>
+          <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const q = Number(new FormData(e.currentTarget).get("q")); store.set("requests", (rs) => rs.map((x) => (x.id === r.id ? { ...x, quote: q, status: "Quoted" } : x))); }}>
+            <div className="flex-1"><label className="label" htmlFor={`q-${r.id}`}>Quotation (KSh)</label><input id={`q-${r.id}`} name="q" type="number" min={1} className="input py-2" defaultValue={r.quote} required /></div>
+            <button className="btn-primary">Send</button>
+          </form>
+        </div>
+      ))}
+      {!store.requests.length && <p className="text-sm text-slate-500">No product requests yet.</p>}
+    </div>
+  );
+}
+
+function Support() {
+  const store = useStore();
+  return (
+    <div className="space-y-3">
+      {store.tickets.map((t) => (
+        <div key={t.id} className="card p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <b>{t.subject}</b>
+            <select aria-label="Ticket status" className="input w-auto py-1 text-xs" value={t.status} onChange={(e) => store.set("tickets", (ts) => ts.map((x) => (x.id === t.id ? { ...x, status: e.target.value as typeof t.status } : x)))}>
+              {["Open", "Answered", "Closed"].map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <div className="text-xs text-slate-500">{t.id} · {new Date(t.createdAt).toLocaleString("en-KE")}</div>
+          <p className="mt-2 whitespace-pre-wrap text-slate-700">{t.message}</p>
+        </div>
+      ))}
+      {!store.tickets.length && <p className="text-sm text-slate-500">No support requests.</p>}
+    </div>
+  );
+}
+
+function Sync() {
+  const store = useStore();
+  const file = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState("");
+  const catalogue = store.products.filter((p) => !p.tags.includes("customer-import"));
+  const key = (p: Product) => `${p.brand}|${p.model}`.toLowerCase();
+  const groups = new Map<string, Product[]>();
+  catalogue.forEach((p) => groups.set(key(p), [...(groups.get(key(p)) ?? []), p]));
+  const dupes = [...groups.values()].filter((g) => g.length > 1);
+  const [now] = useState(() => Date.now());
+  const stale = catalogue.filter((p) => (now - new Date(p.priceCheckedAt).getTime()) / 86400000 > 7);
+
+  return (
+    <div className="space-y-5">
+      <div className="card p-5 text-sm">
+        <h3 className="font-bold text-navy-900">Supplier integrations</h3>
+        <p className="mt-1 text-slate-600">
+          No supplier API or product feed is connected yet. Prices update when an administrator edits
+          a product, imports it from a URL, or uploads a catalogue file below. Landed prices recalculate
+          automatically whenever supplier prices, exchange rates or freight rates change.
+        </p>
+      </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="card p-5 text-sm">
+          <h3 className="font-bold text-navy-900">Price checks due ({stale.length})</h3>
+          <p className="text-xs text-slate-500">Supplier price last checked more than 7 days ago.</p>
+          <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto">{stale.map((p) => <li key={p.id} className="flex justify-between gap-2"><span className="truncate">{p.name}</span><span className="text-slate-500">{p.priceCheckedAt.slice(0, 10)}</span></li>)}</ul>
+          {!stale.length && <p className="mt-2 text-emerald-700">All prices checked within 7 days.</p>}
+        </div>
+        <div className="card p-5 text-sm">
+          <h3 className="font-bold text-navy-900">Possible duplicates ({dupes.length})</h3>
+          <p className="text-xs text-slate-500">Same brand and model from different sources — useful for showing the cheapest verified supplier.</p>
+          <ul className="mt-2 space-y-2">{dupes.map((g) => <li key={key(g[0])}>{g.map((p) => `${p.name} (${p.retailer}, ${money(p.supplierPrice, p.currency)})`).join(" · ")}</li>)}</ul>
+          {!dupes.length && <p className="mt-2 text-emerald-700">No duplicates found.</p>}
+        </div>
+      </div>
+      <div className="card p-5 text-sm">
+        <h3 className="font-bold text-navy-900">Manual catalogue upload</h3>
+        <p className="mt-1 text-slate-600">Download the catalogue as JSON, edit it, and upload it again. Products are matched by id.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn-outline" onClick={() => { const blob = new Blob([JSON.stringify(catalogue, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "honest-imports-catalogue.json"; a.click(); }}>Download catalogue</button>
+          <button className="btn-outline" onClick={() => file.current?.click()}>Upload catalogue file</button>
+          <input ref={file} type="file" accept="application/json" className="hidden" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              const rows = JSON.parse(await f.text()) as Product[];
+              if (!Array.isArray(rows) || rows.some((r) => !r.id || !r.name || typeof r.supplierPrice !== "number")) throw new Error("each product needs id, name and supplierPrice");
+              store.set("products", (ps) => { const m = new Map(ps.map((p) => [p.id, p])); rows.forEach((r) => m.set(r.id, { ...m.get(r.id), ...r })); return [...m.values()]; });
+              setMsg(`Imported ${rows.length} products.`);
+            } catch (err) { setMsg(`Upload failed: ${(err as Error).message}`); }
+            e.target.value = "";
+          }} />
+          <button className="btn-outline text-red-700" onClick={() => { if (confirm("Reset all preview data (catalogue, orders, settings) on this device?")) store.resetDemo(); }}>Reset preview data</button>
+        </div>
+        {msg && <p className="mt-2">{msg}</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const { hydrated } = useStore();
+  const [tab, setTab] = useState<Tab>("Overview");
+  return (
+    <div className="container-x py-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="h-section">Administration</h1>
+          <p className="text-sm text-slate-500">Products, pricing, orders, customers and catalogue management.</p>
+        </div>
+        <p className="max-w-md rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Preview mode: data is stored in this browser and the dashboard is not access-controlled.
+          Role-based staff login comes with the backend before launch.
+        </p>
+      </div>
+      <nav className="mt-6 flex gap-1 overflow-x-auto border-b" aria-label="Admin sections">
+        {TABS.map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold whitespace-nowrap ${tab === t ? "border-navy-900 text-navy-900" : "border-transparent text-slate-500 hover:text-navy-900"}`}>
+            {t}
+          </button>
+        ))}
+      </nav>
+      <div className="mt-6">
+        {!hydrated ? <p className="text-slate-500">Loading…</p> : (
+          <>
+            {tab === "Overview" && <Overview />}
+            {tab === "Products" && <Products />}
+            {tab === "Pricing" && <PricingPanel />}
+            {tab === "Orders" && <Orders />}
+            {tab === "Customers" && <Customers />}
+            {tab === "Requests" && <Requests />}
+            {tab === "Support" && <Support />}
+            {tab === "Catalogue sync" && <Sync />}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
