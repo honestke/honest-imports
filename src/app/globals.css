@@ -1,17 +1,49 @@
 @import "tailwindcss";
 
+/*
+ * Palette from the HONEST IMPORTS frontend design: white surfaces, ink text,
+ * one blue brand colour. "navy" is the ink scale; "gold" is kept as the token
+ * name for the brand accent so existing components pick up the blue.
+ */
 @theme {
-  --color-navy-950: #071226;
-  --color-navy-900: #0b1b33;
-  --color-navy-800: #12284a;
-  --color-navy-700: #1c3a66;
-  --color-navy-100: #e6ecf5;
-  --color-navy-50: #f3f6fb;
-  --color-gold-600: #a8841c;
-  --color-gold-500: #c9a227;
-  --color-gold-100: #f7efd6;
-  --color-ink: #0f172a;
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --color-navy-950: #0c111b;
+  --color-navy-900: #101828;
+  --color-navy-800: #1d2939;
+  --color-navy-700: #155eef;
+  --color-navy-100: #e4ebff;
+  --color-navy-50: #f6f7f8;
+  --color-gold-600: #0b45bd;
+  --color-gold-500: #155eef;
+  --color-gold-100: #e5edff;
+  --color-brand: #155eef;
+  --color-brand-dark: #0b45bd;
+  --color-ink: #111827;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-soft: 0 12px 34px rgba(16, 24, 40, 0.07);
+}
+
+/* Dark theme: flip the neutral scales; Tailwind utilities read these variables at runtime. */
+.dark {
+  color-scheme: dark;
+  --color-white: #141c2a;
+  --color-slate-50: #1a2433;
+  --color-slate-100: #1f2a3b;
+  --color-slate-200: #293548;
+  --color-slate-300: #34435b;
+  --color-slate-400: #7d8aa0;
+  --color-slate-500: #a4afbf;
+  --color-slate-600: #b5bfcd;
+  --color-slate-700: #d0d6e0;
+  --color-slate-800: #e4e8ef;
+  --color-navy-50: #1a2433;
+  --color-navy-100: #24334c;
+  --color-navy-700: #78a7ff;
+  --color-navy-800: #c9d3e3;
+  --color-navy-900: #f4f6fa;
+  --color-gold-100: #1c2b49;
+  --color-gold-600: #78a7ff;
+  --color-ink: #f4f6fa;
+  --shadow-soft: 0 12px 34px rgba(0, 0, 0, 0.22);
 }
 
 html {
@@ -19,41 +51,53 @@ html {
 }
 
 body {
-  background: #fff;
+  background: var(--color-white);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s, color 0.2s;
 }
 
 @utility container-x {
-  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  @apply mx-auto w-full max-w-[1240px] px-4 sm:px-[26px];
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-[11px] px-[18px] py-3 text-sm font-bold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-navy-900 text-white hover:bg-navy-800;
+  @apply btn bg-brand text-[#fff] hover:bg-brand-dark;
 }
 @utility btn-gold {
-  @apply btn bg-gold-500 text-navy-950 hover:bg-gold-600 hover:text-white;
+  @apply btn bg-brand text-[#fff] hover:bg-brand-dark;
 }
 @utility btn-outline {
-  @apply btn border border-slate-300 bg-white text-navy-900 hover:border-navy-900;
+  @apply btn border border-slate-200 bg-white text-navy-900 hover:border-brand;
 }
 @utility input {
-  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-navy-700 focus:ring-2 focus:ring-navy-100;
+  @apply w-full rounded-[10px] border border-slate-200 bg-navy-50 px-3.5 py-3 text-sm text-ink outline-none transition focus:border-brand focus:ring-3 focus:ring-brand/15;
 }
 @utility label {
-  @apply mb-1 block text-xs font-semibold tracking-wide text-slate-600 uppercase;
+  @apply mb-1.5 block text-xs font-bold text-slate-700;
 }
 @utility card {
-  @apply rounded-xl border border-slate-200 bg-white;
+  @apply rounded-[17px] border border-slate-200 bg-white;
 }
 @utility chip {
-  @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold;
+  @apply inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold;
+}
+@utility pill {
+  @apply rounded-full border border-slate-200 bg-white px-[13px] py-2 text-xs text-slate-500 transition-colors hover:border-slate-400;
+}
+@utility pill-active {
+  @apply border-navy-900 bg-navy-900 text-white hover:border-navy-900;
+}
+@utility eyebrow {
+  @apply inline-flex items-center gap-2 rounded-full bg-gold-100 px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-brand uppercase;
 }
 @utility h-section {
-  @apply text-2xl font-bold tracking-tight text-navy-900 sm:text-3xl;
+  @apply text-[26px] font-bold tracking-[-0.8px] text-navy-900;
 }
 
 @keyframes fade-up {

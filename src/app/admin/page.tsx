@@ -18,7 +18,7 @@ function Stat({ k, v, sub }: { k: string; v: string | number; sub?: string }) {
   return (
     <div className="card p-4">
       <div className="text-xs font-semibold text-slate-500">{k}</div>
-      <div className="mt-1 text-2xl font-extrabold text-navy-900 tabular-nums">{v}</div>
+      <div className="mt-1 text-xl font-extrabold whitespace-nowrap text-navy-900 tabular-nums">{v}</div>
       {sub && <div className="text-[11px] text-slate-400">{sub}</div>}
     </div>
   );
@@ -357,7 +357,7 @@ export default function AdminPage() {
           Role-based staff login comes with the backend before launch.
         </p>
       </div>
-      <nav className="mt-6 flex gap-1 overflow-x-auto border-b" aria-label="Admin sections">
+      <nav className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]" aria-label="Admin sections">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold whitespace-nowrap ${tab === t ? "border-navy-900 text-navy-900" : "border-transparent text-slate-500 hover:text-navy-900"}`}>
             {t}

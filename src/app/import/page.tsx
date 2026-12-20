@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LinkIcon } from "@/components/Icons";
 import { CostBreakdown, ShippingToggle } from "@/components/Shipping";
 import { priceProduct } from "@/lib/pricing";
@@ -45,8 +45,12 @@ export default function ImportPage() {
   });
   const live = identifyStore(url);
 
-  async function analyse(e: React.FormEvent) {
+  function analyse(e: React.FormEvent) {
     e.preventDefault();
+    run(url);
+  }
+
+  async function run(url: string) {
     setBusy(true);
     setRes(null);
     try {
@@ -75,6 +79,17 @@ export default function ImportPage() {
       setBusy(false);
     }
   }
+
+  // Links pasted on the home page arrive as ?url=… and are analysed straight away.
+  useEffect(() => {
+    const incoming = new URLSearchParams(window.location.search).get("url");
+    if (incoming) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the incoming link
+      setUrl(incoming);
+      run(incoming);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on arrival
+  }, []);
 
   const st = res?.store ?? live;
   const complete = st && d.name && Number(d.price) > 0 && Number(d.weightKg) > 0 && Number(d.l) > 0 && Number(d.w) > 0 && Number(d.h) > 0;

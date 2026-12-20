@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { useStore, type SourceFilter } from "@/lib/store";
-import { CartIcon, CloseIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from "./Icons";
+import { useEffect, useState } from "react";
+import { useStore } from "@/lib/store";
+import { CloseIcon, HeartIcon, MenuIcon, UserIcon } from "./Icons";
 import { Logo } from "./Logo";
 
 export const NAV = [
-  { href: "/", label: "Home" },
-  { href: "/shop", label: "Shop All" },
-  { href: "/phones", label: "New & Verified Phones" },
-  { href: "/shop?cat=electronics", label: "Electronics" },
+  { href: "/shop", label: "Shop all" },
+  { href: "/phones", label: "Phones" },
   { href: "/shop?cat=computers", label: "Computers" },
+  { href: "/shop?cat=electronics", label: "Electronics" },
   { href: "/shop?cat=gaming", label: "Gaming" },
   { href: "/shop?cat=fashion", label: "Fashion" },
-  { href: "/shop?cat=home", label: "Home & Living" },
-  { href: "/import", label: "Import Anything" },
-  { href: "/track", label: "Track My Order" },
-  { href: "/about", label: "About Us" },
+  { href: "/shop?cat=home", label: "Home & living" },
+  { href: "/import", label: "Shop for me" },
+  { href: "/track", label: "Track order" },
+  { href: "/#how", label: "How it works" },
+  { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ];
 
@@ -35,100 +35,106 @@ export function SearchBox({ big = false, onDone }: { big?: boolean; onDone?: () 
         onDone?.();
       }}
     >
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+      <span className="pointer-events-none absolute top-1/2 left-[15px] -translate-y-1/2 text-lg text-slate-500" aria-hidden="true">⌕</span>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search by product, brand, model or category"
+        placeholder="Search phones, laptops, fashion and more…"
         aria-label="Search products"
-        className={`input pl-10 ${big ? "py-3.5 text-base" : ""}`}
+        className={`input h-11 rounded-xl pl-[42px] ${big ? "h-12 text-base" : ""}`}
       />
     </form>
   );
 }
 
+function ThemeButton() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the theme the inline script applied before paint
+    setDark(document.documentElement.classList.contains("dark"));
+  }, []);
+  return (
+    <button
+      className="grid h-[42px] w-[42px] place-items-center rounded-[11px] border border-slate-200 bg-white text-navy-900"
+      title="Switch theme"
+      aria-label="Switch theme"
+      onClick={() => {
+        const next = !document.documentElement.classList.contains("dark");
+        document.documentElement.classList.toggle("dark", next);
+        try {
+          localStorage.setItem("hi-theme", next ? "dark" : "light");
+        } catch {}
+        setDark(next);
+      }}
+    >
+      {dark ? "☀" : "☾"}
+    </button>
+  );
+}
+
 export function Header() {
-  const { cart, wishlist, source, set, account, hydrated } = useStore();
+  const { cart, wishlist, hydrated } = useStore();
   const [open, setOpen] = useState(false);
   const count = hydrated ? cart.reduce((n, i) => n + i.qty, 0) : 0;
+  const iconBtn =
+    "relative hidden h-[42px] w-[42px] place-items-center rounded-[11px] border border-slate-200 bg-white text-navy-900 sm:grid";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="bg-navy-900 text-[12px] text-navy-100">
-        <div className="container-x flex h-8 items-center justify-between">
-          <span>US &amp; UK products · Prices in KSh · Air &amp; sea freight to Kenya</span>
-          <Link href="/request" className="hidden font-semibold text-gold-500 hover:underline sm:inline">
-            Can&apos;t find it? Request a product →
-          </Link>
-        </div>
+    <header className="sticky top-0 z-40">
+      <div className="bg-[#101828] px-3 py-2 text-center text-[10px] tracking-[0.2px] text-[#fff] sm:text-xs">
+        Global shopping made simpler. <strong className="text-[#a9c7ff]">US &amp; UK to Kenya</strong> · Transparent
+        landed pricing · M-Pesa checkout
       </div>
-      <div className="container-x flex h-16 items-center gap-2 sm:gap-4">
-        <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
-          <MenuIcon width={24} height={24} />
-        </button>
-        <Link href="/" aria-label="HONEST IMPORTS home" className="shrink-0">
-          <Logo />
-        </Link>
-        <div className="hidden flex-1 md:block">
-          <SearchBox />
-        </div>
-        <div className="ml-auto flex items-center gap-1 md:ml-0">
-          <label className="sr-only" htmlFor="source">
-            Product source country
-          </label>
-          <select
-            id="source"
-            value={source}
-            onChange={(e) => set("source", e.target.value as SourceFilter)}
-            className="hidden rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-navy-900 sm:block"
-          >
-            <option value="ALL">US + UK</option>
-            <option value="US">United States</option>
-            <option value="UK">United Kingdom</option>
-          </select>
-          <Link href="/account" className="rounded-lg p-1.5 hover:bg-navy-50 sm:p-2" aria-label="Account">
-            <UserIcon />
-            <span className="sr-only">{account ? account.name : "Sign in"}</span>
-          </Link>
-          <Link href="/wishlist" className="relative rounded-lg p-1.5 hover:bg-navy-50 sm:p-2" aria-label="Wishlist">
-            <HeartIcon />
-            {hydrated && wishlist.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[10px] font-bold text-navy-950">
-                {wishlist.length}
-              </span>
-            )}
-          </Link>
-          <Link href="/cart" className="relative rounded-lg p-1.5 hover:bg-navy-50 sm:p-2" aria-label={`Cart, ${count} items`}>
-            <CartIcon />
-            {count > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-navy-900 px-1 text-[10px] font-bold text-white">
-                {count}
-              </span>
-            )}
-          </Link>
-        </div>
-      </div>
-      <div className="container-x pb-3 md:hidden">
-        <SearchBox />
-      </div>
-      <nav className="hidden border-t border-slate-100 lg:block" aria-label="Main">
-        <ul className="container-x flex h-11 items-center gap-4 overflow-x-auto text-[13px] font-semibold whitespace-nowrap text-slate-700 [scrollbar-width:none] xl:gap-6">
-          {NAV.map((n) => (
-            <li key={n.href}>
+      <div className="border-b border-slate-200 bg-white">
+        <div className="container-x">
+          <div className="flex min-h-[68px] flex-wrap items-center gap-3 py-3 sm:h-[76px] sm:flex-nowrap sm:gap-[30px] sm:py-0">
+            <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+              <MenuIcon width={24} height={24} />
+            </button>
+            <Link href="/" aria-label="HONEST IMPORTS home" className="flex-1 sm:min-w-[210px] sm:flex-none">
+              <Logo />
+            </Link>
+            <div className="order-3 basis-full sm:order-none sm:basis-auto sm:flex-1">
+              <SearchBox />
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2.5">
+              <ThemeButton />
+              <Link href="/account" className={iconBtn} aria-label="Account">
+                <UserIcon width={18} height={18} />
+              </Link>
+              <Link href="/wishlist" className={iconBtn} aria-label="Wishlist">
+                <HeartIcon width={18} height={18} />
+                {hydrated && wishlist.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 rounded-full bg-brand px-1.5 text-[10px] font-bold text-[#fff]">
+                    {wishlist.length}
+                  </span>
+                )}
+              </Link>
               <Link
-                href={n.href}
-                className={`hover:text-navy-900 ${n.href === "/import" ? "text-gold-600" : ""}`}
+                href="/cart"
+                className="flex h-[42px] items-center rounded-[11px] border border-slate-200 bg-white px-3 text-sm font-bold whitespace-nowrap text-navy-900"
+                aria-label={`Bag, ${count} items`}
               >
+                Bag <span className="ml-1.5 rounded-full bg-brand px-[7px] py-px text-[11px] text-[#fff]">{count}</span>
+              </Link>
+            </div>
+          </div>
+          <nav
+            className="hidden h-11 items-center gap-[26px] overflow-x-auto text-[13px] whitespace-nowrap text-slate-500 [scrollbar-width:none] lg:flex"
+            aria-label="Main"
+          >
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} className="hover:text-brand">
                 {n.label}
               </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+            ))}
+          </nav>
+        </div>
+      </div>
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-          <button className="absolute inset-0 bg-navy-950/50" onClick={() => setOpen(false)} aria-label="Close menu" />
+          <button className="absolute inset-0 bg-[rgba(10,18,32,.52)]" onClick={() => setOpen(false)} aria-label="Close menu" />
           <div className="fade-up absolute inset-y-0 left-0 w-80 max-w-[85%] overflow-y-auto bg-white p-5">
             <div className="mb-5 flex items-center justify-between">
               <Logo />
@@ -136,18 +142,14 @@ export function Header() {
                 <CloseIcon />
               </button>
             </div>
-            <select
-              value={source}
-              onChange={(e) => set("source", e.target.value as SourceFilter)}
-              className="input mb-4"
-              aria-label="Product source country"
-            >
-              <option value="ALL">US + UK</option>
-              <option value="US">United States</option>
-              <option value="UK">United Kingdom</option>
-            </select>
             <ul className="space-y-1">
-              {[...NAV, { href: "/request", label: "Request a Product" }, { href: "/account", label: "My Account" }].map((n) => (
+              {[
+                { href: "/", label: "Home" },
+                ...NAV,
+                { href: "/request", label: "Request a product" },
+                { href: "/wishlist", label: "Wishlist" },
+                { href: "/account", label: "My account" },
+              ].map((n) => (
                 <li key={n.href}>
                   <Link
                     href={n.href}

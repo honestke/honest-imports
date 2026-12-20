@@ -75,6 +75,8 @@ interface Ctx extends State {
   toggleWishlist: (id: string) => void;
   price: (p: Product, m: ShippingMethod) => ReturnType<typeof priceProduct>;
   resetDemo: () => void;
+  toast: string | null;
+  notify: (msg: string) => void;
 }
 
 const StoreContext = createContext<Ctx | null>(null);
@@ -113,6 +115,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+
   const value = useMemo<Ctx>(() => {
     const byId = new Map(state.products.map((p) => [p.id, p]));
     return {
@@ -120,14 +130,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       hydrated,
       now,
       set,
+      toast,
+      notify,
       product: (id) => byId.get(id),
-      addToCart: (id, method, qty = 1) =>
+      addToCart: (id, method, qty = 1) => {
         set("cart", (c) => {
           const found = c.find((i) => i.productId === id);
           if (found)
             return c.map((i) => (i.productId === id ? { ...i, qty: i.qty + qty, method } : i));
           return [...c, { productId: id, qty, method }];
-        }),
+        });
+        const p = byId.get(id);
+        if (p) notify(`${p.name} added to your bag`);
+      },
       updateCart: (id, patch) =>
         set("cart", (c) => c.map((i) => (i.productId === id ? { ...i, ...patch } : i))),
       removeFromCart: (id) => set("cart", (c) => c.filter((i) => i.productId !== id)),
@@ -139,7 +154,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState(initial);
       },
     };
-  }, [state, hydrated, now, set]);
+  }, [state, hydrated, now, set, toast, notify]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

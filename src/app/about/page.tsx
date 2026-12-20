@@ -13,11 +13,11 @@ const VALUES = [
 export default function AboutPage() {
   return (
     <div>
-      <section className="bg-navy-900 py-16 text-white">
+      <section className="bg-[#101828] py-16 text-[#fff]">
         <div className="container-x max-w-3xl">
           <LogoMark className="h-14 w-14" />
           <h1 className="mt-6 text-4xl font-extrabold tracking-tight">About HONEST IMPORTS</h1>
-          <p className="mt-4 text-lg text-navy-100/90">
+          <p className="mt-4 text-lg text-[#b6c5dd]">
             We make international shopping simple for customers in Kenya: find a product from the
             United States or United Kingdom, see the full price in Kenyan Shillings, choose air or
             sea freight, pay with M-Pesa and receive it locally.

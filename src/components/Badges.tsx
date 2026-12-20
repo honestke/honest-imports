@@ -47,7 +47,7 @@ export function VerificationBadge({ p, full = false }: { p: Product; full?: bool
 
 export const SampleTag = () => (
   <span
-    className="chip bg-gold-100 text-gold-600 ring-1 ring-gold-500/30"
+    className="chip bg-gold-100 text-gold-600"
     title="Illustrative sample listing — supplier price is not a live retailer price"
   >
     Sample price

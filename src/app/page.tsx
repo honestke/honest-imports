@@ -1,208 +1,327 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { SearchBox } from "@/components/Header";
-import { LinkIcon, PlaneIcon, ShieldIcon, ShipIcon, TruckIcon } from "@/components/Icons";
-import { ProductCard } from "@/components/ProductCard";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { ProductGrid } from "@/components/ProductCard";
 import { kes } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Product } from "@/lib/types";
 
-function Row({ title, href, items, sub }: { title: string; href: string; items: Product[]; sub?: string }) {
-  if (!items.length) return null;
-  return (
-    <section className="container-x mt-16">
-      <div className="mb-5 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="h-section">{title}</h2>
-          {sub && <p className="mt-1 text-sm text-slate-500">{sub}</p>}
-        </div>
-        <Link href={href} className="shrink-0 text-sm font-semibold text-navy-700 hover:underline">
-          View all →
-        </Link>
-      </div>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {items.slice(0, 4).map((p) => (
-          <ProductCard key={p.id} p={p} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-const STEPS = [
-  ["Find a product", "Browse our catalogue or paste a link from a supported US or UK store."],
-  ["See the final price", "Product, freight, duties, VAT, clearance and delivery — in KSh, before you pay."],
-  ["Choose shipping", "Air for speed, sea for bulky items and lower cost. Switch any time before checkout."],
-  ["Pay with M-Pesa", "We buy from the retailer, receive it at our US/UK warehouse and ship it to Kenya."],
-  ["Receive it locally", "We clear customs and deliver to your door or pickup point. Track every step."],
+const CATS = [
+  { id: "All", label: "All products", emoji: "✦" },
+  { id: "phones", label: "Phones", emoji: "📱" },
+  { id: "computers", label: "Computers", emoji: "💻" },
+  { id: "electronics", label: "Electronics", emoji: "🎧" },
+  { id: "gaming", label: "Gaming", emoji: "🎮" },
+  { id: "fashion", label: "Fashion", emoji: "👟" },
+  { id: "home", label: "Home & living", emoji: "🏠" },
 ];
 
-const REVIEWS = [
-  "Customer reviews will appear here once the first orders are delivered.",
-  "Reviews are published only from real, delivered orders — never written or bought.",
-  "Ordered with us? Leave a review from your account after delivery.",
+const TRUST = [
+  ["◎", "Clear pricing", "Know the estimate upfront"],
+  ["✈", "Flexible shipping", "Air or sea freight options"],
+  ["⌂", "Kenya delivery", "One journey, tracked"],
+  ["♡", "Personal sourcing", "We help find your item"],
+];
+
+const STEPS = [
+  ["1", "Choose your product", "Browse or request an item"],
+  ["2", "Select freight", "Compare air and sea estimates"],
+  ["3", "Confirm your order", "Review final costs before paying"],
+  ["4", "Track delivery", "Follow your order to Kenya"],
 ];
 
 const FAQ = [
-  ["Are the prices final?", "Prices are estimates calculated from the supplier price, the current exchange rate, freight and Kenyan import taxes. We confirm the final amount before your order is placed with the retailer."],
+  ["Are the prices final?", "Prices are estimates built from the supplier price, the current exchange rate, freight and Kenyan import taxes. We confirm the final amount before your order is placed with the retailer."],
   ["What's the difference between air and sea freight?", "Air is faster (about 1–2 weeks) and best for phones, laptops and small items. Sea takes 5–8 weeks and is cheaper for heavy or bulky goods such as furniture, TVs and appliances."],
-  ["Which stores can I import from?", "Our Import Anything tool recognises 27 US and UK stores, including Amazon, eBay, Best Buy, Currys, Argos and Apple. If a page can't be read automatically, submit it manually and we'll quote it."],
+  ["Which stores can I shop from?", "Our Shop for me tool recognises 27 US and UK stores, including Amazon, eBay, Best Buy, Currys, Argos and Apple. If a page can't be read automatically, add the details yourself or ask us to quote it."],
   ["Will a US or UK phone work in Kenya?", "We list unlocked phones and show network and SIM/eSIM details on every listing. Note that US iPhone models from the iPhone 14 onwards are eSIM-only."],
-  ["Do UK appliances work in Kenya?", "Generally yes — Kenya uses 230–240V with UK-style (Type G) sockets. US appliances are usually 120V and may need a transformer."],
-  ["How do I pay?", "Checkout supports M-Pesa: an STK push to your phone where enabled, or Paybill instructions with your order number."],
-  ["What does \"Verified\" mean?", "A verified badge appears only when our team has checked both the source website and the seller. Listings not yet checked show the seller type with 'verification pending'."],
+  ["Do UK appliances work in Kenya?", "Generally yes — Kenya uses 230–240V with UK-style sockets. US appliances are usually 120V and may need a transformer."],
+  ["How do I pay?", "Checkout uses M-Pesa. Your final total is confirmed before we buy from the retailer."],
 ];
 
+function TrustRow({ items }: { items: string[][] }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
+      {items.map(([icon, t, s]) => (
+        <div key={t} className="flex items-center gap-2 rounded-[14px] border border-slate-200 bg-white px-[9px] py-[11px] sm:gap-3 sm:px-4 sm:py-[15px]">
+          <span className="grid h-[35px] w-[35px] shrink-0 place-items-center rounded-[10px] bg-navy-50 text-[17px] text-navy-900">{icon}</span>
+          <div>
+            <strong className="block text-xs text-navy-900">{t}</strong>
+            <small className="mt-0.5 block text-[9px] text-slate-500 sm:text-[10px]">{s}</small>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Home() {
-  const { products, source, settings } = useStore();
+  const router = useRouter();
+  const { products, price, settings } = useStore();
+  const [cat, setCat] = useState("All");
+  const [origin, setOrigin] = useState<"All" | "US" | "UK">("All");
+  const [newOnly, setNewOnly] = useState(false);
+  const [sort, setSort] = useState("featured");
+  const [url, setUrl] = useState("");
   const [faqOpen, setFaqOpen] = useState<number | null>(0);
-  const vis = products.filter((p) => !p.tags.includes("customer-import") && p.availability !== "Unavailable" && (source === "ALL" || p.country === source));
-  const tag = (t: string) => vis.filter((p) => p.tags.includes(t));
-  const cat = (c: string) => vis.filter((p) => p.category === c);
-  const recent = [...vis].sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+
+  const cheapest = (p: Product) =>
+    Math.min(p.airEligible ? price(p, "air").total : Infinity, p.seaEligible ? price(p, "sea").total : Infinity);
+
+  const list = useMemo(() => {
+    let r = products.filter(
+      (p) =>
+        !p.tags.includes("customer-import") &&
+        p.availability !== "Unavailable" &&
+        (cat === "All" || p.category === cat) &&
+        (origin === "All" || p.country === origin) &&
+        (!newOnly || p.condition === "Brand New"),
+    );
+    if (cat === "All" && sort === "featured") {
+      r = [...r].sort((a, b) => Number(b.tags.includes("trending")) - Number(a.tags.includes("trending")));
+    }
+    if (sort === "low") r = [...r].sort((a, b) => cheapest(a) - cheapest(b));
+    if (sort === "high") r = [...r].sort((a, b) => cheapest(b) - cheapest(a));
+    return r;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cheapest derives from price
+  }, [products, cat, origin, newOnly, sort, price]);
+
+  const shopHref = `/shop?${new URLSearchParams({
+    ...(cat !== "All" ? { cat } : {}),
+    ...(origin !== "All" ? { country: origin } : {}),
+    ...(newOnly ? { condition: "new" } : {}),
+    ...(sort !== "featured" ? { sort } : {}),
+  })}`;
+
+  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
   return (
     <>
-      <section className="relative overflow-hidden bg-navy-900 text-white">
-        <svg className="pointer-events-none absolute -right-40 -bottom-56 h-[720px] w-[720px] opacity-[0.08]" viewBox="0 0 200 200" aria-hidden="true">
-          <circle cx="100" cy="100" r="90" fill="none" stroke="#fff" strokeWidth="1" />
-          <ellipse cx="100" cy="100" rx="40" ry="90" fill="none" stroke="#fff" strokeWidth="1" />
-          <ellipse cx="100" cy="100" rx="70" ry="90" fill="none" stroke="#fff" strokeWidth="1" />
-          <path d="M10 100h180M20 60h160M20 140h160" stroke="#fff" strokeWidth="1" />
-        </svg>
-        <div className="container-x relative grid gap-12 py-16 lg:grid-cols-[1.2fr_1fr] lg:py-24">
-          <div className="fade-up">
-            <span className="chip bg-white/10 text-gold-500 ring-1 ring-white/15">USA · UK → Kenya</span>
-            <h1 className="mt-5 text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
-              Shop Globally.
-              <br />
-              <span className="text-gold-500">Receive Locally.</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-lg text-navy-100/90">
-              Discover products from the United States and United Kingdom. We handle sourcing,
-              shipping and importation so you can shop internationally with confidence.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/shop" className="btn-gold px-6 py-3 text-base">Explore Products</Link>
-              <Link href="/import" className="btn border border-white/30 px-6 py-3 text-base text-white hover:bg-white/10">
-                <LinkIcon width={18} height={18} /> Import a Product
-              </Link>
+      <section className="pt-[22px] pb-8 sm:pt-12">
+        <div className="container-x">
+          <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_.85fr]">
+            <div className="relative overflow-hidden rounded-[26px] border border-[#e4ebff] bg-[linear-gradient(125deg,#f1f5ff,#f8faff_60%,#edf4ff)] px-[22px] py-[27px] text-[#101828] sm:p-[42px]">
+              <span
+                aria-hidden="true"
+                className="absolute -right-[130px] -bottom-[210px] h-[330px] w-[330px] rounded-full border border-[#d5e2ff] shadow-[0_0_0_35px_#eaf0ff,0_0_0_70px_#f0f4ff]"
+              />
+              <div className="relative">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#e5edff] px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-[#155eef] uppercase">
+                  ✦ Your global shopping partner
+                </span>
+                <h1 className="mt-[19px] mb-[14px] max-w-[620px] text-[39px] leading-[1.04] font-bold tracking-[-2.8px] sm:text-[clamp(36px,5vw,58px)]">
+                  The world is closer than you think.
+                </h1>
+                <p className="mb-6 max-w-[500px] text-base text-[#596579]">
+                  Shop quality finds from the US and UK. We help bring them home to Kenya with clear pricing and
+                  delivery choices.
+                </p>
+                <div className="flex flex-wrap gap-2.5">
+                  <button className="btn-primary" onClick={() => scrollTo("shop")}>
+                    Explore products&nbsp; →
+                  </button>
+                  <button
+                    className="btn border border-[#e7e9ed] bg-[#fff] text-[#111827] hover:border-[#155eef]"
+                    onClick={() => scrollTo("import")}
+                  >
+                    Find a product
+                  </button>
+                </div>
+                <div className="mt-[18px] text-[11px] text-[#667085]">
+                  Prices shown in Kenyan shillings · Choose air or sea freight
+                </div>
+              </div>
             </div>
-            <div className="mt-8 max-w-xl text-ink">
-              <SearchBox big />
-            </div>
-          </div>
-          <div className="fade-up hidden lg:block" style={{ animationDelay: "120ms" }}>
-            <div className="rounded-2xl bg-white p-6 text-ink shadow-2xl shadow-black/30">
-              <div className="text-xs font-bold tracking-widest text-slate-500 uppercase">How every price is built</div>
-              <ul className="mt-4 space-y-2.5 text-sm">
-                {["Supplier price converted to KSh", "International air or sea freight", "Import duty, VAT & levies", "Customs clearance & handling", "Delivery to your door"].map((s) => (
-                  <li key={s} className="flex items-center gap-2"><ShieldIcon width={16} height={16} className="text-gold-600" />{s}</li>
+
+            <div className="relative flex min-h-[220px] flex-col justify-between overflow-hidden rounded-[26px] bg-[#101828] p-[27px] text-[#fff] sm:min-h-[320px]">
+              <span
+                aria-hidden="true"
+                className="absolute top-2 -right-[85px] h-[290px] w-[290px] rounded-full border border-[#34435b] shadow-[0_0_0_32px_#17243a,0_0_0_64px_#1b2a42]"
+              />
+              <div className="relative text-[11px] tracking-[1.6px] text-[#b6c5dd] uppercase">Your shopping route</div>
+              <div className="relative text-[26px] leading-tight font-extrabold tracking-[-1.4px] sm:text-[34px]">
+                UNITED STATES <span className="text-[#8eb5ff]">→</span>
+                <br />
+                UNITED KINGDOM <span className="text-[#8eb5ff]">→</span>
+                <br />
+                KENYA
+              </div>
+              <div aria-hidden="true" className="absolute top-6 right-8 z-[1] -rotate-12 text-5xl">
+                ✈
+              </div>
+              <div className="relative z-[1] flex flex-wrap items-end justify-between gap-2">
+                {["🇺🇸 US sourcing", "🇬🇧 UK sourcing", "🇰🇪 Delivered home"].map((x) => (
+                  <span key={x} className="rounded-[10px] border border-[#354765] bg-[#24334c] px-3 py-[9px] text-xs">
+                    {x}
+                  </span>
                 ))}
-              </ul>
-              <div className="mt-5 rounded-xl bg-navy-50 p-4">
-                <div className="text-xs text-slate-500">One total, shown before you pay</div>
-                <div className="text-2xl font-extrabold text-navy-900">Everything in KSh</div>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-3 text-center text-xs text-slate-600">
-                <div className="rounded-lg border p-2"><b className="block text-base text-navy-900">1 USD</b>≈ {kes(settings.usdToKes)}</div>
-                <div className="rounded-lg border p-2"><b className="block text-base text-navy-900">1 GBP</b>≈ {kes(settings.gbpToKes)}</div>
               </div>
             </div>
+          </div>
+          <div className="mt-5 mb-2">
+            <TrustRow items={TRUST} />
           </div>
         </div>
       </section>
 
-      <div className="container-x mt-6">
-        <p className="rounded-lg bg-gold-100 px-4 py-2.5 text-xs text-gold-600">
-          <b>Preview catalogue:</b> listings marked &quot;Sample price&quot; use illustrative supplier prices, not live
-          retailer prices. Live supplier feeds connect in a later phase.
-        </p>
-      </div>
+      <section className="container-x scroll-mt-40" id="shop">
+        <div className="mb-[18px] flex items-end justify-between gap-[18px]">
+          <div>
+            <h2 className="h-section">Shop popular picks</h2>
+            <p className="mt-1 text-[13px] text-slate-500">
+              Estimated landed prices in KSh, including freight, duties and delivery.
+            </p>
+          </div>
+          <Link href={shopHref} className="shrink-0 text-[13px] font-bold text-brand">
+            View all products →
+          </Link>
+        </div>
 
-      <Row title="Trending Products" href="/shop?tag=trending" items={tag("trending")} />
-      <Row title="New & Verified Phones" href="/phones" items={cat("phones").filter((p) => p.condition === "Brand New")} sub="Unlocked phones from manufacturers and authorised retailers." />
-      <Row title="Best Deals from the USA" href="/shop?tag=deal-us" items={tag("deal-us")} />
-      <Row title="Best Deals from the UK" href="/shop?tag=deal-uk" items={tag("deal-uk")} />
-      <Row title="Computers and Technology" href="/shop?cat=computers" items={cat("computers")} />
-      <Row title="Gaming and Accessories" href="/shop?cat=gaming" items={cat("gaming")} />
-      <Row title="Fashion and Lifestyle" href="/shop?cat=fashion" items={cat("fashion")} />
-      <Row title="Refurbished Electronics" href="/shop?condition=Refurbished" items={vis.filter((p) => p.condition === "Refurbished")} sub="Clearly labelled — never sold as new." />
-      <Row title="Recently Added Products" href="/shop?sort=new" items={recent} />
-
-      <section className="container-x mt-20">
-        <h2 className="h-section">How It Works</h2>
-        <ol className="mt-6 grid gap-4 md:grid-cols-5">
-          {STEPS.map(([t, d], i) => (
-            <li key={t} className="card p-5">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-navy-900 text-sm font-bold text-gold-500">{i + 1}</span>
-              <h3 className="mt-3 font-bold text-navy-900">{t}</h3>
-              <p className="mt-1 text-sm text-slate-600">{d}</p>
-            </li>
+        <div className="mb-[42px] grid grid-cols-3 gap-2 sm:gap-3 md:grid-cols-4 lg:grid-cols-7">
+          {CATS.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setCat(c.id)}
+              aria-pressed={cat === c.id}
+              className={`rounded-[15px] border px-1.5 py-[13px] text-center transition duration-150 hover:-translate-y-0.5 hover:border-brand sm:px-3 sm:py-[17px] ${
+                cat === c.id ? "-translate-y-0.5 border-brand bg-gold-100" : "border-slate-200 bg-white"
+              }`}
+            >
+              <span className="mb-[7px] block text-[25px]">{c.emoji}</span>
+              <strong className="text-xs text-navy-900">{c.label}</strong>
+            </button>
           ))}
-        </ol>
+        </div>
+
+        <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap gap-2">
+            {(["All", "US", "UK"] as const).map((o) => (
+              <button key={o} onClick={() => setOrigin(o)} aria-pressed={origin === o} className={`pill ${origin === o ? "pill-active" : ""}`}>
+                {o === "All" ? "All origins" : o === "US" ? "🇺🇸 United States" : "🇬🇧 United Kingdom"}
+              </button>
+            ))}
+            <button onClick={() => setNewOnly((v) => !v)} aria-pressed={newOnly} className={`pill ${newOnly ? "pill-active" : ""}`}>
+              Brand new
+            </button>
+          </div>
+          <select
+            aria-label="Sort products"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="rounded-[10px] border border-slate-200 bg-white px-3 py-[9px] text-sm text-navy-900"
+          >
+            <option value="featured">Featured</option>
+            <option value="low">Price: low to high</option>
+            <option value="high">Price: high to low</option>
+          </select>
+        </div>
+
+        <ProductGrid items={list.slice(0, 12)} />
+        {list.length > 12 && (
+          <div className="mt-6 text-center">
+            <Link href={shopHref} className="btn-outline">
+              See all {list.length} products →
+            </Link>
+          </div>
+        )}
       </section>
 
-      <section id="shipping" className="container-x mt-20 scroll-mt-32">
-        <h2 className="h-section">Air vs Sea Freight</h2>
-        <div className="mt-6 grid gap-5 md:grid-cols-2">
-          {[
-            { icon: PlaneIcon, t: "Air Freight", d: `${Math.min(settings.freight.UK.airDaysMin, settings.freight.US.airDaysMin)}–${Math.max(settings.freight.UK.airDaysMax, settings.freight.US.airDaysMax)} days`, pts: ["Fastest option", "Best for phones, laptops, watches and small electronics", "Charged on actual or volumetric weight, whichever is higher", `UK rate ${kes(settings.freight.UK.airPerKg)}/kg · US rate ${kes(settings.freight.US.airPerKg)}/kg`] },
-            { icon: ShipIcon, t: "Sea Freight", d: `${Math.min(settings.freight.UK.seaDaysMin, settings.freight.US.seaDaysMin)}–${Math.max(settings.freight.UK.seaDaysMax, settings.freight.US.seaDaysMax)} days`, pts: ["Lowest cost for heavy and bulky goods", "Shared container (LCL) for individual orders", "Full container (FCL) for eligible business customers — contact us", "Charged by volume (CBM) or weight, whichever is higher"] },
-          ].map(({ icon: Icon, t, d, pts }) => (
-            <div key={t} className="card p-6">
-              <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-2 text-lg font-bold text-navy-900"><Icon /> {t}</h3>
-                <span className="chip bg-navy-50 text-navy-700">{d}</span>
+      <section className="container-x">
+        <div className="my-11 grid items-center gap-5 rounded-[22px] border border-[#e0eaff] bg-[#f2f6ff] p-[22px] text-[#101828] sm:px-[30px] sm:py-[27px] md:grid-cols-[1fr_auto]">
+          <div>
+            <h2 className="mb-[5px] text-[23px] font-bold tracking-[-0.7px]">Too busy to search? Let us shop for you.</h2>
+            <p className="text-[13px] text-[#667085]">
+              Tell us what you need and where you found it. Our team can help source the right product.
+            </p>
+          </div>
+          <Link href="/request" className="btn-primary whitespace-nowrap">
+            Request a product&nbsp; →
+          </Link>
+        </div>
+      </section>
+
+      <section className="container-x scroll-mt-40" id="import">
+        <div className="my-[42px] rounded-[20px] border border-slate-200 bg-white p-6">
+          <span className="eyebrow">Personal sourcing</span>
+          <h2 className="mt-2 text-[23px] font-bold text-navy-900">Found it somewhere else?</h2>
+          <p className="mt-[5px] mb-[17px] text-[13px] text-slate-500">
+            Paste a product link from a US or UK store. We&apos;ll read the details, estimate the landed cost with air
+            and sea options, or pass it to our sourcing team.
+          </p>
+          <form
+            className="flex flex-col gap-[9px] sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              router.push(`/import?url=${encodeURIComponent(url.trim())}`);
+            }}
+          >
+            <input
+              type="url"
+              required
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="Paste product URL (https://…)"
+              aria-label="Product URL"
+              className="input min-w-0 flex-1"
+            />
+            <button className="btn-primary">Get a price&nbsp; →</button>
+          </form>
+          <div className="mt-[9px] text-[11px] text-slate-500">
+            Prices from links are estimates. Final price and availability are confirmed before payment.
+          </div>
+        </div>
+      </section>
+
+      <section className="container-x scroll-mt-40" id="how">
+        <div className="mb-[18px]">
+          <h2 className="h-section">Simple from start to doorstep</h2>
+          <p className="mt-1 text-[13px] text-slate-500">A clear process, with the important details visible along the way.</p>
+        </div>
+        <TrustRow items={STEPS} />
+
+        <div className="mt-6 grid gap-3 md:grid-cols-2">
+          {(["air", "sea"] as const).map((m) => {
+            const uk = settings.freight.UK;
+            const us = settings.freight.US;
+            return (
+              <div key={m} className="rounded-[14px] border border-slate-200 bg-white p-5 text-sm">
+                <div className="flex items-center justify-between">
+                  <strong className="text-navy-900">{m === "air" ? "✈ Air freight" : "▰ Sea freight"}</strong>
+                  <span className="rounded-full bg-navy-50 px-2.5 py-1 text-[11px] text-slate-500">
+                    {m === "air"
+                      ? `${Math.min(uk.airDaysMin, us.airDaysMin)}–${Math.max(uk.airDaysMax, us.airDaysMax)} days`
+                      : `${Math.min(uk.seaDaysMin, us.seaDaysMin)}–${Math.max(uk.seaDaysMax, us.seaDaysMax)} days`}
+                  </span>
+                </div>
+                <p className="mt-2 text-[13px] text-slate-500">
+                  {m === "air"
+                    ? `Fastest. Best for phones, laptops and small items. Charged on actual or volumetric weight — from ${kes(uk.airPerKg)}/kg (UK), ${kes(us.airPerKg)}/kg (US).`
+                    : "Lowest cost for heavy and bulky goods. Shared container (LCL) for individual orders; full container (FCL) for business customers on request."}
+                </p>
               </div>
-              <ul className="mt-4 space-y-2 text-sm text-slate-600">
-                {pts.map((x) => <li key={x} className="flex gap-2"><span className="text-gold-600">✓</span>{x}</li>)}
-              </ul>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      <section className="container-x mt-20">
-        <h2 className="h-section">Customer Reviews</h2>
-        <div className="mt-6 grid gap-5 md:grid-cols-3">
-          {REVIEWS.map((r) => (
-            <figure key={r} className="card border-dashed p-6">
-              <div className="text-gold-500">☆☆☆☆☆</div>
-              <blockquote className="mt-2 text-sm text-slate-600">{r}</blockquote>
-            </figure>
-          ))}
-        </div>
-      </section>
-
-      <section id="faq" className="container-x mt-20 scroll-mt-32">
-        <h2 className="h-section">Frequently Asked Questions</h2>
-        <div className="mt-6 divide-y divide-slate-200 rounded-xl border border-slate-200">
+      <section id="faq" className="container-x mt-12 scroll-mt-40">
+        <h2 className="h-section mb-[18px]">Frequently asked questions</h2>
+        <div className="divide-y divide-slate-200 rounded-[17px] border border-slate-200 bg-white">
           {FAQ.map(([q, a], i) => (
             <div key={q}>
               <button
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-navy-900"
+                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-bold text-navy-900"
                 onClick={() => setFaqOpen(faqOpen === i ? null : i)}
                 aria-expanded={faqOpen === i}
               >
                 {q}
                 <span className="text-xl text-slate-400">{faqOpen === i ? "−" : "+"}</span>
               </button>
-              {faqOpen === i && <p className="fade-up px-5 pb-5 text-sm text-slate-600">{a}</p>}
+              {faqOpen === i && <p className="fade-up px-5 pb-5 text-[13px] text-slate-500">{a}</p>}
             </div>
           ))}
-        </div>
-      </section>
-
-      <section className="container-x mt-20">
-        <div className="flex flex-col items-start justify-between gap-5 rounded-2xl bg-navy-900 p-8 text-white md:flex-row md:items-center">
-          <div>
-            <h2 className="text-2xl font-bold">Seen something on a US or UK store?</h2>
-            <p className="mt-1 text-navy-100/80">Paste the link and get an estimated landed price in KSh.</p>
-          </div>
-          <Link href="/import" className="btn-gold px-6 py-3"><TruckIcon /> Import Anything</Link>
         </div>
       </section>
     </>

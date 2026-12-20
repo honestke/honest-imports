@@ -70,7 +70,7 @@ export function ProductView({ id }: { id: string }) {
 
       <div className="mt-5 grid gap-10 lg:grid-cols-[1.1fr_1fr]">
         <div>
-          <ProductArt product={p} className="aspect-square rounded-2xl border border-slate-200" />
+          <ProductArt product={p} size="text-[140px] sm:text-[180px]" className="aspect-square rounded-[26px] border border-slate-200" />
           {p.isSample && (
             <p className="mt-3 text-xs text-slate-500">
               Illustration shown. This is a sample listing; supplier photos are attached when the

@@ -10,7 +10,7 @@ export function Tracker({ order }: { order: Order }) {
   return (
     <div>
       <div className="mb-6 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={current + 1} aria-valuemin={1} aria-valuemax={ORDER_STAGES.length} aria-label="Order progress">
-        <div className="h-full rounded-full bg-gold-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
       <ol className="relative space-y-0">
         {ORDER_STAGES.map((s, i) => {
@@ -23,7 +23,7 @@ export function Tracker({ order }: { order: Order }) {
               )}
               <span
                 className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${
-                  i === current ? "bg-gold-500 text-navy-950 ring-4 ring-gold-100" : done ? "bg-navy-900 text-white" : "bg-slate-200 text-slate-500"
+                  i === current ? "bg-brand text-[#fff] ring-4 ring-gold-100" : done ? "bg-navy-900 text-white" : "bg-slate-200 text-slate-500"
                 }`}
               >
                 {done ? "✓" : i + 1}
