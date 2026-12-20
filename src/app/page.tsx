@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { Photo, PhotoCredit } from "@/components/Photo";
 import { ProductGrid } from "@/components/ProductCard";
+import { RouteGlobe } from "@/components/RouteGlobe";
 import { kes } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Product } from "@/lib/types";
@@ -99,71 +101,73 @@ export default function Home() {
 
   return (
     <>
-      <section className="pt-[22px] pb-8 sm:pt-12">
-        <div className="container-x">
-          <div className="grid items-stretch gap-6 lg:grid-cols-[1.15fr_.85fr]">
-            <div className="relative overflow-hidden rounded-[26px] border border-[#e4ebff] bg-[linear-gradient(125deg,#f1f5ff,#f8faff_60%,#edf4ff)] px-[22px] py-[27px] text-[#101828] sm:p-[42px]">
-              <span
-                aria-hidden="true"
-                className="absolute -right-[130px] -bottom-[210px] h-[330px] w-[330px] rounded-full border border-[#d5e2ff] shadow-[0_0_0_35px_#eaf0ff,0_0_0_70px_#f0f4ff]"
-              />
-              <div className="relative">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#e5edff] px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-[#155eef] uppercase">
-                  ✦ Your global shopping partner
-                </span>
-                <h1 className="mt-[19px] mb-[14px] max-w-[620px] text-[39px] leading-[1.04] font-bold tracking-[-2.8px] sm:text-[clamp(36px,5vw,58px)]">
-                  The world is closer than you think.
-                </h1>
-                <p className="mb-6 max-w-[500px] text-base text-[#596579]">
-                  Shop quality finds from the US and UK. We help bring them home to Kenya with clear pricing and
-                  delivery choices.
-                </p>
-                <div className="flex flex-wrap gap-2.5">
-                  <button className="btn-primary" onClick={() => scrollTo("shop")}>
-                    Explore products&nbsp; →
-                  </button>
-                  <button
-                    className="btn border border-[#e7e9ed] bg-[#fff] text-[#111827] hover:border-[#155eef]"
-                    onClick={() => scrollTo("import")}
-                  >
-                    Find a product
-                  </button>
-                </div>
-                <div className="mt-[18px] text-[11px] text-[#667085]">
-                  Prices shown in Kenyan shillings · Choose air or sea freight
-                </div>
-              </div>
-            </div>
+      <section className="relative isolate overflow-hidden border-b border-slate-200">
+        <Photo k="sky" priority className="ken-burns -z-20" />
+        {/* soft overlay: white in light mode, deep navy in dark mode */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,rgba(255,255,255,.97)_0%,rgba(255,255,255,.93)_42%,rgba(255,255,255,.72)_68%,rgba(240,245,255,.55)_100%)] dark:bg-[linear-gradient(100deg,rgba(12,17,27,.96)_0%,rgba(12,17,27,.9)_45%,rgba(12,17,27,.7)_100%)]"
+        />
+        {/* gentle aircraft crossing the sky */}
+        <div aria-hidden="true" className="drift-x pointer-events-none absolute top-[14%] left-0 -z-10 text-2xl text-[#155eef]/40 dark:text-[#8eb5ff]/40">
+          ✈
+        </div>
 
-            <div className="relative flex min-h-[220px] flex-col justify-between overflow-hidden rounded-[26px] bg-[#101828] p-[27px] text-[#fff] sm:min-h-[320px]">
-              <span
-                aria-hidden="true"
-                className="absolute top-2 -right-[85px] h-[290px] w-[290px] rounded-full border border-[#34435b] shadow-[0_0_0_32px_#17243a,0_0_0_64px_#1b2a42]"
-              />
-              <div className="relative text-[11px] tracking-[1.6px] text-[#b6c5dd] uppercase">Your shopping route</div>
-              <div className="relative text-[26px] leading-tight font-extrabold tracking-[-1.4px] sm:text-[34px]">
-                UNITED STATES <span className="text-[#8eb5ff]">→</span>
-                <br />
-                UNITED KINGDOM <span className="text-[#8eb5ff]">→</span>
-                <br />
-                KENYA
-              </div>
-              <div aria-hidden="true" className="absolute top-6 right-8 z-[1] -rotate-12 text-5xl">
-                ✈
-              </div>
-              <div className="relative z-[1] flex flex-wrap items-end justify-between gap-2">
-                {["🇺🇸 US sourcing", "🇬🇧 UK sourcing", "🇰🇪 Delivered home"].map((x) => (
-                  <span key={x} className="rounded-[10px] border border-[#354765] bg-[#24334c] px-3 py-[9px] text-xs">
-                    {x}
-                  </span>
-                ))}
-              </div>
+        <div className="container-x grid items-center gap-8 py-10 sm:py-14 lg:min-h-[560px] lg:grid-cols-[1.1fr_.9fr] lg:py-16">
+          <div className="fade-up">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#e5edff] px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-[#155eef] uppercase dark:bg-[#1b2a4a] dark:text-[#8eb5ff]">
+              ✦ USA · UK → Kenya
+            </span>
+            <h1 className="mt-[18px] mb-4 max-w-[640px] text-[40px] leading-[1.02] font-extrabold tracking-[-2px] text-navy-900 sm:text-[clamp(44px,5.6vw,66px)] sm:tracking-[-2.8px]">
+              Shop the World.<br />
+              <span className="bg-[linear-gradient(90deg,#155eef,#3b82f6_55%,#d99a12)] bg-clip-text text-transparent">
+                We Deliver to Kenya.
+              </span>
+            </h1>
+            <p className="mb-7 max-w-[540px] text-base text-slate-600 sm:text-lg">
+              Discover products from the USA and UK, choose your preferred shipping method and let HONEST IMPORTS
+              handle the journey.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                className="btn-primary px-6 py-[14px] text-[15px] shadow-[0_10px_24px_-10px_#155eef] hover:shadow-[0_14px_30px_-10px_#155eef]"
+                onClick={() => scrollTo("shop")}
+              >
+                Explore Products&nbsp; →
+              </button>
+              <Link
+                href="/import"
+                className="btn border border-slate-200 bg-white px-6 py-[14px] text-[15px] text-navy-900 hover:border-brand"
+              >
+                Import a Product
+              </Link>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+              <span>Prices in Kenyan shillings</span>
+              <span aria-hidden="true">·</span>
+              <span>Air or sea freight</span>
+              <span aria-hidden="true">·</span>
+              <span>M-Pesa checkout</span>
             </div>
           </div>
-          <div className="mt-5 mb-2">
-            <TrustRow items={TRUST} />
+
+          <div className="relative mx-auto w-full max-w-[460px]">
+            <RouteGlobe className="float-y h-auto w-full drop-shadow-[0_30px_40px_rgba(21,94,239,.25)]" />
+            <div className="absolute bottom-3 left-0 flex flex-wrap gap-2 text-[11px] font-bold">
+              <span className="rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-navy-900 backdrop-blur">
+                <span className="mr-1 inline-block h-[3px] w-4 rounded bg-[#e0a51c] align-middle" /> Air · ~1–2 weeks
+              </span>
+              <span className="rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-navy-900 backdrop-blur">
+                <span className="mr-1 inline-block h-[3px] w-4 rounded border-t-2 border-dotted border-slate-400 align-middle" /> Sea · ~5–8 weeks
+              </span>
+            </div>
           </div>
         </div>
+        <PhotoCredit k="sky" className="absolute right-3 bottom-2 text-slate-500" />
+      </section>
+
+      <section className="container-x pt-6 pb-8">
+        <TrustRow items={TRUST} />
       </section>
 
       <section className="container-x scroll-mt-40" id="shop">
@@ -229,10 +233,13 @@ export default function Home() {
       </section>
 
       <section className="container-x">
-        <div className="my-11 grid items-center gap-5 rounded-[22px] border border-[#e0eaff] bg-[#f2f6ff] p-[22px] text-[#101828] sm:px-[30px] sm:py-[27px] md:grid-cols-[1fr_auto]">
+        <div className="relative isolate my-11 grid items-center gap-5 overflow-hidden rounded-[22px] p-[22px] text-[#fff] sm:px-[34px] sm:py-[38px] md:grid-cols-[1fr_auto]">
+          <Photo k="port" className="-z-20" sizes="(max-width: 1240px) 100vw, 1240px" />
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(95deg,rgba(11,25,60,.92),rgba(11,25,60,.78)_55%,rgba(11,25,60,.45))]" />
+          <PhotoCredit k="port" className="absolute right-3 bottom-2 text-[#cbd5e1]" />
           <div>
-            <h2 className="mb-[5px] text-[23px] font-bold tracking-[-0.7px]">Too busy to search? Let us shop for you.</h2>
-            <p className="text-[13px] text-[#667085]">
+            <h2 className="mb-[5px] text-[23px] font-bold tracking-[-0.7px] sm:text-[27px]">Too busy to search? Let us shop for you.</h2>
+            <p className="text-[13px] text-[#c7d2e5]">
               Tell us what you need and where you found it. Our team can help source the right product.
             </p>
           </div>

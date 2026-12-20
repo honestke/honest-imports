@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Palette from the HONEST IMPORTS frontend design: white surfaces, ink text,
  * one blue brand colour. "navy" is the ink scale; "gold" is kept as the token
@@ -120,5 +122,93 @@ body {
   }
   html {
     scroll-behavior: auto;
+  }
+}
+
+/* ---------- Brand motion: globe routes, plane/parcel, hero ---------- */
+@keyframes rg-dash {
+  to {
+    stroke-dashoffset: -90;
+  }
+}
+@keyframes rg-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes drift-x {
+  from {
+    transform: translateX(-12vw) rotate(-8deg);
+  }
+  to {
+    transform: translateX(112vw) rotate(-8deg);
+  }
+}
+@keyframes ken-burns {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.1);
+  }
+}
+.rg-dash {
+  animation: rg-dash 3.2s linear infinite;
+}
+.rg-dash-slow {
+  animation-duration: 6s;
+}
+.rg-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rg-ping 2.4s ease-out infinite;
+}
+.float-y {
+  animation: float-y 6s ease-in-out infinite;
+}
+.drift-x {
+  animation: drift-x 22s linear infinite;
+}
+.ken-burns {
+  animation: ken-burns 24s ease-in-out infinite alternate;
+}
+.btn {
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.btn:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+.btn:not(:disabled):active {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-dash,
+  .rg-ping,
+  .float-y,
+  .drift-x,
+  .ken-burns {
+    animation: none;
+  }
+  .rg-mover,
+  .drift-x {
+    display: none;
   }
 }

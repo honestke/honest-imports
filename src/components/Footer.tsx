@@ -31,7 +31,7 @@ export function Footer() {
         <div className="grid grid-cols-2 gap-[30px] md:grid-cols-[2fr_1fr_1fr_1fr]">
           <div className="col-span-2 md:col-span-1">
             <Link href="/" aria-label="HONEST IMPORTS home">
-              <Logo light />
+              <Logo light className="h-16 w-auto" />
             </Link>
             <p className="mt-3 max-w-xs text-xs text-[#aab5c5]">
               Bringing the products you love closer to home. Shop across borders with more clarity and confidence.
@@ -52,6 +52,7 @@ export function Footer() {
             <p className="my-2 text-xs text-[#aab5c5]">United States → Kenya</p>
             <p className="my-2 text-xs text-[#aab5c5]">United Kingdom → Kenya</p>
             <p className="my-2 text-xs text-[#aab5c5]">Payments: M-Pesa</p>
+            <Link href="/brand" className="my-2 block text-xs text-[#aab5c5] hover:text-[#fff]">Brand identity</Link>
             <Link href="/admin" className="my-2 block text-xs text-[#aab5c5] hover:text-[#fff]">Staff dashboard</Link>
           </div>
         </div>

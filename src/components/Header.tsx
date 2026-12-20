@@ -91,8 +91,8 @@ export function Header() {
             <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
               <MenuIcon width={24} height={24} />
             </button>
-            <Link href="/" aria-label="HONEST IMPORTS home" className="flex-1 sm:min-w-[210px] sm:flex-none">
-              <Logo />
+            <Link href="/" aria-label="HONEST IMPORTS home" className="flex flex-1 sm:flex-none">
+              <Logo priority />
             </Link>
             <div className="order-3 basis-full sm:order-none sm:basis-auto sm:flex-1">
               <SearchBox />
@@ -137,7 +137,7 @@ export function Header() {
           <button className="absolute inset-0 bg-[rgba(10,18,32,.52)]" onClick={() => setOpen(false)} aria-label="Close menu" />
           <div className="fade-up absolute inset-y-0 left-0 w-80 max-w-[85%] overflow-y-auto bg-white p-5">
             <div className="mb-5 flex items-center justify-between">
-              <Logo />
+              <Logo className="h-10 w-auto" />
               <button onClick={() => setOpen(false)} aria-label="Close menu">
                 <CloseIcon />
               </button>
