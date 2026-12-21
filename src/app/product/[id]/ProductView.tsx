@@ -31,10 +31,14 @@ export function ProductView({ id }: { id: string }) {
       </div>
     );
   }
-  const air = p.airEligible ? store.price(p, "air") : null;
-  const sea = p.seaEligible ? store.price(p, "sea") : null;
-  const m = method ?? defaultMethod(p);
-  const b = (m === "air" ? air : sea) ?? (air ?? sea)!;
+  const s = store.settings;
+  const air = store.ships(p, "air") ? store.price(p, "air") : null;
+  const sea = store.ships(p, "sea") ? store.price(p, "sea") : null;
+  const waiting = { air: p.airEligible && !air, sea: p.seaEligible && !sea };
+  const m = method ?? defaultMethod(p, s);
+  const b = (m === "air" ? air : sea) ?? air ?? sea;
+  // Product price in KSh and the exchange rate do not depend on shipping, so they show even before rates are set.
+  const base = b ?? store.price(p, defaultMethod(p, s));
   const loved = store.hydrated && store.wishlist.includes(p.id);
   const cat = store.categories.find((c) => c.id === p.category);
   const unavailable = p.availability === "Unavailable";
@@ -43,7 +47,6 @@ export function ProductView({ id }: { id: string }) {
     .filter((x) => x.id !== p.id && x.category === p.category && !x.tags.includes("customer-import") && x.availability !== "Unavailable")
     .sort((a, c) => Number(c.subcategory === p.subcategory) - Number(a.subcategory === p.subcategory))
     .slice(0, 3);
-  const s = store.settings;
   const marketRate = p.currency === "USD" ? s.usdToKes : s.gbpToKes;
 
   return (
@@ -92,11 +95,11 @@ export function ProductView({ id }: { id: string }) {
               </div>
               <div>
                 <div className="text-xs text-slate-500">In Kenyan shillings</div>
-                <div className="text-lg font-bold text-navy-900">{kes(b.supplierKes)}</div>
+                <div className="text-lg font-bold text-navy-900">{kes(base.supplierKes)}</div>
               </div>
             </div>
             <p className="mt-3 border-t border-slate-200 pt-3 text-[12px] text-slate-600">
-              Exchange rate used: <b>1 {p.currency} = KSh {b.fxRate.toFixed(2)}</b>
+              Exchange rate used: <b>1 {p.currency} = KSh {base.fxRate.toFixed(2)}</b>
               <span className="text-slate-500">
                 {" "}
                 (rate {marketRate.toFixed(2)} + {s.fxBufferPct}% currency buffer)
@@ -110,7 +113,7 @@ export function ProductView({ id }: { id: string }) {
 
           {/* 3 · Shipping calculator */}
           <h2 className="mt-6 mb-2 text-sm font-bold text-navy-900">Choose shipping</h2>
-          <ShippingToggle value={b.method} onChange={setMethod} air={air} sea={sea} arrival={arrival} />
+          <ShippingToggle value={b?.method ?? m} onChange={setMethod} air={air} sea={sea} arrival={arrival} pending={waiting} />
           {air && sea && (
             <p className="mt-2 text-xs text-slate-500">
               {air.total > sea.total
@@ -122,9 +125,19 @@ export function ProductView({ id }: { id: string }) {
           )}
 
           <div className="mt-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-navy-50 p-4">
+            {!b ? (
+              <div>
+                <div className="text-xs text-slate-500">Estimated delivered price</div>
+                <div className="text-xl font-extrabold text-navy-900">Price on request</div>
+                <div className="max-w-sm text-sm text-slate-600">
+                  Our {[waiting.air && store.carrier("air"), waiting.sea && store.carrier("sea")].filter(Boolean).join(" and ")} shipping
+                  rates aren&apos;t set yet, so we can&apos;t show a delivered price. Ask us below and we&apos;ll quote you.
+                </div>
+              </div>
+            ) : (
             <div key={b.method} className="fade-up">
               <div className="text-xs text-slate-500">
-                Estimated delivered price · {b.method === "air" ? "air" : "sea"} freight{qty > 1 ? ` · ${qty} items` : ""}
+                Estimated delivered price · {store.carrier(b.method)}{qty > 1 ? ` · ${qty} items` : ""}
               </div>
               <div className="text-[34px] leading-tight font-extrabold text-navy-900 tabular-nums">{kes(b.total * qty)}</div>
               <div className="text-sm text-slate-600" suppressHydrationWarning>
@@ -132,6 +145,7 @@ export function ProductView({ id }: { id: string }) {
               </div>
               <div className="text-[11px] text-slate-500">Estimate if ordered today. We confirm dates once the retailer ships.</div>
             </div>
+            )}
             <div className="text-sm">
               <span className="label">Qty</span>
               <div className="flex items-center rounded-xl border border-slate-200 bg-white">
@@ -151,13 +165,14 @@ export function ProductView({ id }: { id: string }) {
           </div>
 
           <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
-            <button className="btn-outline" disabled={unavailable} onClick={() => store.addToCart(p.id, b.method, qty)}>
+            <button className="btn-outline" disabled={unavailable || !b} onClick={() => b && store.addToCart(p.id, b.method, qty)}>
               Add to Cart
             </button>
             <button
               className="btn-primary"
-              disabled={unavailable}
+              disabled={unavailable || !b}
               onClick={() => {
+                if (!b) return;
                 store.addToCart(p.id, b.method, qty);
                 router.push("/checkout");
               }}
@@ -180,11 +195,12 @@ export function ProductView({ id }: { id: string }) {
           <p className="mt-2 text-[11px] text-slate-500">
             Nothing is charged until you confirm checkout. We confirm the final amount before buying from the retailer.
           </p>
-          <PriceWatchBox p={p} b={b} />
+          {b && <PriceWatchBox p={p} b={b} />}
         </div>
       </div>
 
       {/* 4 · Transparent landed cost */}
+      {b && (
       <section className="mt-12 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <div>
           <h2 className="h-section mb-4 text-[24px]">What you pay, line by line</h2>
@@ -195,6 +211,7 @@ export function ProductView({ id }: { id: string }) {
           <DeliveryJourney b={b} />
         </div>
       </section>
+      )}
 
       {/* 5 · Trust */}
       <section className="mt-12">
@@ -363,11 +380,12 @@ function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
 }
 
 function DeliveryJourney({ b }: { b: PriceBreakdown }) {
+  const { carrier } = useStore();
   const steps = [
     ["Order & payment", "You confirm the final total and pay by M-Pesa."],
     ["We buy it", "We buy from the retailer and it ships to our warehouse."],
     ["Warehouse check", "We check and repack the item."],
-    [b.method === "air" ? "Flight to Kenya" : "Sea shipment", `${b.daysMin}–${b.daysMax} days door to door in total.`],
+    [b.method === "air" ? "DHL Express flight to Kenya" : `${carrier(b.method)} sea shipment`, `${b.daysMin}–${b.daysMax} days door to door in total.`],
     ["Customs clearance", "We clear it with KRA and pay the duties shown."],
     ["Delivered", "Delivered to you or ready for pickup, tracked at every stage."],
   ];
@@ -463,9 +481,9 @@ function Compare({ p, others }: { p: Product; others: Product[] }) {
   const store = useStore();
   const all = [p, ...others];
   const cheapest = (x: Product) =>
-    Math.min(x.airEligible ? store.price(x, "air").total : Infinity, x.seaEligible ? store.price(x, "sea").total : Infinity);
+    Math.min(store.ships(x, "air") ? store.price(x, "air").total : Infinity, store.ships(x, "sea") ? store.price(x, "sea").total : Infinity);
   const rows: [string, (x: Product) => React.ReactNode][] = [
-    ["Delivered from", (x) => kes(cheapest(x))],
+    ["Delivered from", (x) => (Number.isFinite(cheapest(x)) ? kes(cheapest(x)) : "Price on request")],
     ["Condition", (x) => x.condition],
     ["From", (x) => `${x.retailer}, ${x.country}`],
     ["Storage", (x) => x.phone?.storage ?? x.specs.Storage ?? "—"],

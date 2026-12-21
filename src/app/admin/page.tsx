@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ConditionBadge } from "@/components/Badges";
-import { kes, money } from "@/lib/pricing";
+import { kes, money, trackingUrl } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
 import { isPaid } from "@/lib/settlement";
@@ -213,6 +213,18 @@ function Orders() {
                   )}
                   <h4 className="mt-3 font-bold text-navy-900">Deliver to</h4>
                   <p>{o.customer.address}, {o.customer.town}, {o.customer.county} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
+                  {!!o.shipments?.length && (
+                    <>
+                      <h4 className="mt-3 font-bold text-navy-900">Shipments</h4>
+                      <ul className="text-xs">
+                        {o.shipments.map((x) => (
+                          <li key={x.carrier + x.ref}>
+                            {x.carrier} · <a className="font-mono text-brand underline" href={trackingUrl(x.carrier, x.ref)} target="_blank" rel="noreferrer">{x.ref}</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                   <h4 className="mt-3 font-bold text-navy-900">History</h4>
                   <ul className="text-xs text-slate-600">{o.events.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("en-KE")} — {ORDER_STAGES[e.stage]}{e.reference && ` · ${e.reference}`}{e.note && ` · ${e.note}`}</li>)}</ul>
                 </div>
@@ -222,6 +234,21 @@ function Orders() {
                       <label className="label" htmlFor={`ref-${o.id}`}>Record payment found on the M-Pesa statement</label>
                       <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required pattern="[A-Z0-9]{10}" title="10-character M-Pesa receipt, e.g. SLK4H7XQ2P" placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Record</button></div>
                       <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({kes(o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
+                    </form>
+                  )}
+                  {isPaid(o.payment.status) && (
+                    <form className="rounded-lg bg-navy-50 p-3" onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const form = e.currentTarget; try { await admin.orderAction(o.id, { action: "add_shipment", carrier: fd.get("carrier"), ref: fd.get("ref") }); form.reset(); store.notify("Shipment added"); } catch (err) { store.notify((err as Error).message); } }}>
+                      <span className="label">Add shipment</span>
+                      <div className="flex flex-wrap gap-2">
+                        <select name="carrier" aria-label="Carrier" className="input w-auto py-2" defaultValue={o.lines.some((l) => l.method === "air") ? "DHL Express" : store.carrier("sea")}>
+                          <option>DHL Express</option>
+                          <option>DHL Global Forwarding</option>
+                          <option>Maersk</option>
+                        </select>
+                        <input name="ref" aria-label="Waybill, booking or container number" className="input min-w-0 flex-1 py-2 font-mono" required placeholder="Waybill / booking / container no." />
+                        <button className="btn-primary">Add</button>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-600">The customer sees it on their tracking page with a link to the carrier&apos;s own tracking.</p>
                     </form>
                   )}
                   <form className="rounded-lg bg-navy-50 p-3" onSubmit={async (e) => { e.preventDefault(); try { await admin.orderAction(o.id, { action: "add_event", stage: ev.stage, note: ev.note, reference: ev.reference }); setEv({ stage: Math.min(ev.stage + 1, 10), note: "", reference: "" }); } catch (err) { store.notify((err as Error).message); } }}>

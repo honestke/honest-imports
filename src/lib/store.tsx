@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
-import { DEFAULT_SETTINGS, priceProduct } from "./pricing";
+import { DEFAULT_SETTINGS, priceProduct, ships, carrierName } from "./pricing";
 import type {
   Account,
   CartItem,
@@ -91,6 +91,10 @@ interface Ctx extends State {
   removeFromCart: (id: string) => void;
   toggleWishlist: (id: string) => void;
   price: (p: Product, m: ShippingMethod) => ReturnType<typeof priceProduct>;
+  /** Product fits the method and that carrier's rates are confirmed. */
+  ships: (p: Product, m: ShippingMethod) => boolean;
+  /** Carrier name for a method, e.g. "DHL Express" or "Maersk". */
+  carrier: (m: ShippingMethod) => string;
   resetDemo: () => void;
   toast: string | null;
   notify: (msg: string) => void;
@@ -184,6 +188,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toggleWishlist: (id) =>
         set("wishlist", (w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id])),
       price: (p, m) => priceProduct(state.settings, p, m),
+      ships: (p, m) => ships(state.settings, p, m),
+      carrier: (m) => carrierName(state.settings, m),
       resetDemo: () => {
         localStorage.removeItem(KEY);
         setState(initial);

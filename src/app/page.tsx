@@ -9,7 +9,7 @@ import { PHOTOS } from "@/data/photos";
 import { REP_PHOTOS, repPhotoUrl } from "@/data/productPhotos";
 import { ProductGrid } from "@/components/ProductCard";
 import { RouteGlobe } from "@/components/RouteGlobe";
-import { kes } from "@/lib/pricing";
+import { kes, ratesSet } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Product } from "@/lib/types";
 
@@ -64,7 +64,7 @@ function TrustRow({ items }: { items: (string | React.ReactNode)[][] }) {
 
 export default function Home() {
   const router = useRouter();
-  const { products, price, settings } = useStore();
+  const { products, price, settings, ships, carrier } = useStore();
   const [cat, setCat] = useState("All");
   const [origin, setOrigin] = useState<"All" | "US" | "UK">("All");
   const [newOnly, setNewOnly] = useState(false);
@@ -73,7 +73,7 @@ export default function Home() {
   const [faqOpen, setFaqOpen] = useState<number | null>(0);
 
   const cheapest = (p: Product) =>
-    Math.min(p.airEligible ? price(p, "air").total : Infinity, p.seaEligible ? price(p, "sea").total : Infinity);
+    Math.min(ships(p, "air") ? price(p, "air").total : Infinity, ships(p, "sea") ? price(p, "sea").total : Infinity);
 
   const list = useMemo(() => {
     let r = products.filter(
@@ -300,7 +300,7 @@ export default function Home() {
             return (
               <div key={m} className="rounded-[14px] border border-slate-200 bg-white p-5 text-sm">
                 <div className="flex items-center justify-between">
-                  <strong className="flex items-center gap-1.5 text-navy-900">{m === "air" ? <><PlaneIcon width={16} height={16} /> Air freight</> : <><ShipIcon width={16} height={16} /> Sea freight</>}</strong>
+                  <strong className="flex items-center gap-1.5 text-navy-900">{m === "air" ? <><PlaneIcon width={16} height={16} /> {carrier("air")} (air)</> : <><ShipIcon width={16} height={16} /> {carrier("sea")} (sea)</>}</strong>
                   <span className="rounded-full bg-navy-50 px-2.5 py-1 text-[11px] text-slate-500">
                     {m === "air"
                       ? `${Math.min(uk.airDaysMin, us.airDaysMin)}–${Math.max(uk.airDaysMax, us.airDaysMax)} days`
@@ -309,8 +309,8 @@ export default function Home() {
                 </div>
                 <p className="mt-2 text-[13px] text-slate-500">
                   {m === "air"
-                    ? `Fastest. Best for phones, laptops and small items. Charged on actual or volumetric weight — from ${kes(uk.airPerKg)}/kg (UK), ${kes(us.airPerKg)}/kg (US).`
-                    : "Lowest cost for heavy and bulky goods. Shared container (LCL) for individual orders; full container (FCL) for business customers on request."}
+                    ? `Fastest. Best for phones, laptops and small items. Charged on actual or volumetric weight${ratesSet(settings, "air") ? ` — from ${kes(uk.airPerKg)}/kg (UK), ${kes(us.airPerKg)}/kg (US)` : "; rates being set up"}.`
+                    : `Lowest cost for heavy and bulky goods. Shared container (LCL) for individual orders; full container (FCL) for business customers on request.${ratesSet(settings, "sea") ? "" : " Rates being set up."}`}
                 </p>
               </div>
             );

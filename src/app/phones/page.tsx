@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ConditionBadge, Flag, SampleTag, VerificationBadge } from "@/components/Badges";
 import { ProductArt } from "@/components/ProductArt";
-import { kes, money } from "@/lib/pricing";
+import { defaultMethod, kes, money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 
 const LEVELS = [
@@ -15,7 +15,7 @@ const LEVELS = [
 ];
 
 export default function PhonesPage() {
-  const { products, source, price, addToCart } = useStore();
+  const { products, source, price, addToCart, settings, ships, carrier } = useStore();
   const [brand, setBrand] = useState("");
   const [cond, setCond] = useState("");
   const phones = products.filter(
@@ -61,7 +61,8 @@ export default function PhonesPage() {
 
       <div className="mt-6 space-y-4">
         {phones.map((p) => {
-          const air = price(p, "air");
+          const m = defaultMethod(p, settings);
+          const air = ships(p, m) ? price(p, m) : null;
           return (
             <article key={p.id} className="card grid gap-5 p-4 md:grid-cols-[160px_1fr_220px]">
               <Link href={`/product/${p.id}`}>
@@ -97,11 +98,11 @@ export default function PhonesPage() {
                 <div>
                   <div className="text-xs text-slate-500">Supplier price</div>
                   <div className="font-semibold">{money(p.supplierPrice, p.currency)}</div>
-                  <div className="mt-2 text-xs text-slate-500">Final Kenya price (air, est.)</div>
-                  <div className="text-2xl font-extrabold text-navy-900">{kes(air.total)}</div>
-                  <div className="text-xs text-slate-500">{air.daysMin}–{air.daysMax} days</div>
+                  <div className="mt-2 text-xs text-slate-500">Final Kenya price ({carrier(m)}, est.)</div>
+                  <div className="text-2xl font-extrabold text-navy-900">{air ? kes(air.total) : "Price on request"}</div>
+                  <div className="text-xs text-slate-500">{air ? `${air.daysMin}–${air.daysMax} days` : "Shipping rates not set yet"}</div>
                 </div>
-                <button className="btn-primary" onClick={() => addToCart(p.id, "air")} disabled={p.availability === "Unavailable"}>
+                <button className="btn-primary" onClick={() => addToCart(p.id, m)} disabled={p.availability === "Unavailable" || !air}>
                   Add to cart
                 </button>
               </div>

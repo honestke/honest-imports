@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { CostBreakdown } from "@/components/Shipping";
-import { DEFAULT_SETTINGS, priceProduct } from "@/lib/pricing";
+import { DEFAULT_SETTINGS, SEA_CARRIERS, carrierName, priceProduct, ratesSet } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
-import type { Country, CustomsClass, FreightRates, PricingSettings } from "@/lib/types";
+import type { Country, CustomsClass, FreightRates, PricingSettings, SeaCarrier, ShippingMethod } from "@/lib/types";
 
 function Num({ label, value, onChange, step = "any", suffix }: { label: string; value: number; onChange: (n: number) => void; step?: string; suffix?: string }) {
   const id = `pp-${label.replace(/\W+/g, "-")}`;
@@ -17,9 +17,9 @@ function Num({ label, value, onChange, step = "any", suffix }: { label: string; 
 }
 
 const FREIGHT_FIELDS: [keyof FreightRates, string, string][] = [
-  ["airPerKg", "Air rate", "KSh/kg"],
-  ["airMinCharge", "Air minimum", "KSh"],
-  ["airVolumetricDivisor", "Volumetric divisor", "cm³/kg"],
+  ["airPerKg", "DHL Express rate", "KSh/kg"],
+  ["airMinCharge", "DHL Express minimum", "KSh"],
+  ["airVolumetricDivisor", "DHL volumetric divisor", "cm³/kg"],
   ["airDaysMin", "Air days min", "days"],
   ["airDaysMax", "Air days max", "days"],
   ["seaPerCbm", "Sea LCL rate", "KSh/CBM"],
@@ -73,6 +73,25 @@ export function PricingPanel() {
                 Use USD {fx.usd.toFixed(2)} / GBP {fx.gbp.toFixed(2)}
               </button>
             )}
+          </div>
+        </section>
+
+        <section className="card p-5">
+          <h3 className="font-bold text-navy-900">Carriers</h3>
+          <p className="mt-1 text-[13px] text-slate-600">
+            Air goes by DHL Express. Choose who carries sea shipments. Customers can only order by a method after you
+            confirm its rates below are that carrier&apos;s own. Until then the site shows &ldquo;Price on request&rdquo;.
+          </p>
+          <div className="mt-3 max-w-xs">
+            <label className="label" htmlFor="sea-carrier">Sea carrier</label>
+            <select id="sea-carrier" className="input py-2" value={s.seaCarrier ?? "Maersk"} onChange={(e) => up({ seaCarrier: e.target.value as SeaCarrier })}>
+              {SEA_CARRIERS.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {(["air", "sea"] as ShippingMethod[]).map((m) => (
+              <RatesConfirm key={m} m={m} s={s} up={up} />
+            ))}
           </div>
         </section>
 
@@ -146,6 +165,43 @@ export function PricingPanel() {
         </div>
         {pp && <CostBreakdown b={priceProduct(s, pp, pp.airEligible ? "air" : "sea")} />}
       </aside>
+    </div>
+  );
+}
+
+function RatesConfirm({ m, s, up }: { m: ShippingMethod; s: PricingSettings; up: (p: Partial<PricingSettings>) => void }) {
+  const [source, setSource] = useState("");
+  const name = carrierName(s, m);
+  const r = s.carrierRates?.[m];
+  const set = (v: PricingSettings["carrierRates"]) => up({ carrierRates: v });
+  if (ratesSet(s, m) && r) {
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[13px]">
+        <b className="text-emerald-800">{name} rates confirmed</b>
+        <p className="text-slate-600">
+          {new Date(r.setAt).toLocaleDateString("en-KE")} · {r.source}
+        </p>
+        <button type="button" className="mt-1 text-xs font-semibold text-red-700 underline" onClick={() => set({ ...s.carrierRates, [m]: undefined })}>
+          Withdraw (stop {m === "air" ? "air" : "sea"} orders)
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[13px]">
+      <b className="text-amber-800">{name} ({m === "air" ? "air" : "sea"}): rates not set</b>
+      <p className="text-slate-600">Enter the {m === "air" ? "DHL Express per-kg" : "per-CBM"} rates below, then confirm where they came from.</p>
+      <div className="mt-2 flex gap-2">
+        <input aria-label={`Source of ${name} rates`} className="input min-w-0 flex-1 py-1.5 text-xs" placeholder={`e.g. ${name} quote no., date`} value={source} onChange={(e) => setSource(e.target.value)} />
+        <button
+          type="button"
+          className="btn-primary py-1.5 text-xs"
+          disabled={source.trim().length < 3}
+          onClick={() => set({ ...s.carrierRates, [m]: { carrier: name, source: source.trim().slice(0, 120), setAt: new Date().toISOString() } })}
+        >
+          Confirm
+        </button>
+      </div>
     </div>
   );
 }

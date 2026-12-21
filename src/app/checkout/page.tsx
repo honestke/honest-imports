@@ -202,7 +202,7 @@ export default function CheckoutPage() {
               {t.lines.map((l) => (
                 <li key={l.p.id} className="flex justify-between gap-3">
                   <span>{l.item.qty} × {l.p.name}</span>
-                  <span className="font-semibold">{l.method === "air" ? "Air" : "Sea"} · {l.b.daysMin}–{l.b.daysMax} days</span>
+                  <span className="font-semibold">{l.pending ? "Rates not set yet" : <>{store.carrier(l.method)} · {l.b.daysMin}–{l.b.daysMax} days</>}</span>
                 </li>
               ))}
             </ul>
@@ -216,7 +216,7 @@ export default function CheckoutPage() {
             Payment: M-Pesa
           </div>
           {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || checking}>{checking ? "Placing order…" : "Place order"}</button>
+          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || t.pending > 0 || checking}>{checking ? "Placing order…" : "Place order"}</button>
           <p className="mt-3 text-[11px] text-slate-500">
             By placing an order you agree that the total is an estimate. We confirm final charges
             before purchasing from the retailer.

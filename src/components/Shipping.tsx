@@ -1,6 +1,7 @@
 "use client";
 
 import { kes } from "@/lib/pricing";
+import { useStore } from "@/lib/store";
 import type { PriceBreakdown, ShippingMethod } from "@/lib/types";
 import { PlaneIcon, ShipIcon } from "./Icons";
 
@@ -11,6 +12,7 @@ export function ShippingToggle({
   sea,
   compact = false,
   arrival,
+  pending,
 }: {
   value: ShippingMethod;
   onChange: (m: ShippingMethod) => void;
@@ -19,7 +21,10 @@ export function ShippingToggle({
   compact?: boolean;
   /** Optional formatter for the estimated arrival window. */
   arrival?: (b: PriceBreakdown) => string;
+  /** Methods the item fits but whose carrier rates are not set yet. */
+  pending?: Partial<Record<ShippingMethod, boolean>>;
 }) {
+  const { carrier } = useStore();
   const opt = (m: ShippingMethod, b: PriceBreakdown | null) => {
     const Icon = m === "air" ? PlaneIcon : ShipIcon;
     const active = value === m;
@@ -37,7 +42,7 @@ export function ShippingToggle({
       >
         <span className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-sm font-bold text-navy-900">
-            <Icon width={16} height={16} /> {m === "air" ? "Air freight" : "Sea freight"}
+            <Icon width={16} height={16} /> {carrier(m)}
           </span>
           {!compact && (
             <span
@@ -58,7 +63,9 @@ export function ShippingToggle({
             </span>
           </>
         ) : (
-          <span className="mt-0.5 block text-xs text-slate-500">Not available for this item</span>
+          <span className="mt-0.5 block text-xs text-slate-500">
+            {pending?.[m] ? "Rates not set yet" : "Not available for this item"}
+          </span>
         )}
       </button>
     );
@@ -72,10 +79,11 @@ export function ShippingToggle({
 }
 
 function MethodLabel({ m }: { m: ShippingMethod }) {
+  const { carrier } = useStore();
   const Icon = m === "air" ? PlaneIcon : ShipIcon;
   return (
     <span className="inline-flex items-center gap-1">
-      <Icon width={13} height={13} /> {m === "air" ? "Air" : "Sea"}
+      <Icon width={13} height={13} /> {carrier(m)}
     </span>
   );
 }
@@ -223,12 +231,13 @@ export function WeightExplainer({
   showAir: boolean;
   showSea: boolean;
 }) {
+  const { carrier } = useStore();
   const w = b.basis;
   const volCm3 = dimsCm[0] * dimsCm[1] * dimsCm[2];
   const steps: [string, string, string][] = [
     ["Actual weight", kg(w.actualKg), "The boxed item on the scale."],
     ["Volumetric weight", kg(w.volumetricKg), `Space it takes up: ${dimsCm.join(" × ")} cm ÷ ${w.volumetricDivisor.toLocaleString()}.`],
-    ["Chargeable weight", kg(w.chargeableKg), "Airlines charge whichever of the two is higher."],
+    ["Chargeable weight", kg(w.chargeableKg), "DHL charges whichever of the two is higher."],
     ["Billed weight", kg(w.billedKg), "Chargeable weight rounded up to the next 0.5 kg."],
   ];
   return (
@@ -240,7 +249,7 @@ export function WeightExplainer({
       <div className="space-y-4 border-t border-slate-200 px-4 py-4 text-[13px]">
         {showAir && (
           <div>
-            <p className="mb-2 flex items-center gap-1.5 font-semibold text-navy-900"><PlaneIcon width={15} height={15} /> Air freight</p>
+            <p className="mb-2 flex items-center gap-1.5 font-semibold text-navy-900"><PlaneIcon width={15} height={15} /> {carrier("air")} (air)</p>
             <ol className="space-y-1.5">
               {steps.map(([k, v, note]) => (
                 <li key={k} className="grid grid-cols-[1fr_auto] gap-x-3">
@@ -254,7 +263,7 @@ export function WeightExplainer({
               {w.billedKg.toFixed(1)} kg × {kes(w.ratePerKg)}/kg = {kes(w.billedKg * w.ratePerKg)}
               {w.minChargeApplied ? (
                 <>
-                  , which is below the minimum air charge of <b>{kes(w.minCharge)}</b> per shipment, so the minimum
+                  , which is below the DHL Express minimum of <b>{kes(w.minCharge)}</b> per shipment, so the minimum
                   applies.
                 </>
               ) : (
@@ -265,7 +274,7 @@ export function WeightExplainer({
         )}
         {showSea && (
           <div>
-            <p className="mb-1 flex items-center gap-1.5 font-semibold text-navy-900"><ShipIcon width={15} height={15} /> Sea freight</p>
+            <p className="mb-1 flex items-center gap-1.5 font-semibold text-navy-900"><ShipIcon width={15} height={15} /> {carrier("sea")} (sea)</p>
             <p className="text-slate-600">
               Sea freight shares a container and is charged by volume. This item measures{" "}
               {(volCm3 / 1_000_000).toFixed(3)} CBM; the minimum is {w.minCbm} CBM, so it is billed as{" "}

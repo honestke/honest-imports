@@ -1,4 +1,5 @@
 import type {
+  Carrier,
   Country,
   FreightBasis,
   PriceBreakdown,
@@ -61,7 +62,7 @@ export const DEFAULT_SETTINGS: PricingSettings = {
   clearanceFee: 1500,
   handlingFee: 500,
   localDelivery: { small: 350, medium: 800, large: 2500 },
-  marginPct: 8,
+  marginPct: 5,
   marginMin: 1000,
 };
 
@@ -111,7 +112,7 @@ export function freightCost(
     return {
       cost: Math.max(r.airMinCharge, billedKg * r.airPerKg),
       label: basis.minChargeApplied
-        ? `Minimum air charge (billed weight ${billedKg.toFixed(1)} kg)`
+        ? `Minimum DHL Express charge (billed weight ${billedKg.toFixed(1)} kg)`
         : `${billedKg.toFixed(1)} kg billed × ${kes(r.airPerKg)}/kg`,
       basis,
       daysMin: r.airDaysMin,
@@ -210,6 +211,40 @@ export function arrivalWindow(daysMin: number, daysMax: number, now: number | nu
   };
   return `${fmt(daysMin)} – ${fmt(daysMax)}`;
 }
-export function defaultMethod(p: Pick<Product, "airEligible" | "seaEligible">): ShippingMethod {
+export const SEA_CARRIERS = ["Maersk", "DHL Global Forwarding"] as const;
+
+/** The carrier used for a method: DHL Express by air, the chosen carrier by sea. */
+export const carrierName = (s: Pick<PricingSettings, "seaCarrier">, m: ShippingMethod): Carrier =>
+  m === "air" ? "DHL Express" : (s.seaCarrier ?? "Maersk");
+
+/** True once the owner has confirmed this method's rates for its current carrier. */
+export function ratesSet(s: Pick<PricingSettings, "seaCarrier" | "carrierRates">, m: ShippingMethod) {
+  const r = s.carrierRates?.[m];
+  return !!r?.setAt && r.carrier === carrierName(s, m);
+}
+
+/** A product can be ordered by a method only if it fits and that carrier's rates are set. */
+export function ships(
+  s: Pick<PricingSettings, "seaCarrier" | "carrierRates">,
+  p: Pick<Product, "airEligible" | "seaEligible">,
+  m: ShippingMethod,
+) {
+  return (m === "air" ? p.airEligible : p.seaEligible) && ratesSet(s, m);
+}
+
+export function defaultMethod(
+  p: Pick<Product, "airEligible" | "seaEligible">,
+  s?: Pick<PricingSettings, "seaCarrier" | "carrierRates">,
+): ShippingMethod {
+  if (s) return ships(s, p, "air") || (!ships(s, p, "sea") && p.airEligible) ? "air" : "sea";
   return p.airEligible ? "air" : "sea";
+}
+
+/** Carrier's own public tracking page for a waybill, booking or container number. */
+export function trackingUrl(carrier: Carrier, ref: string) {
+  const r = encodeURIComponent(ref.trim());
+  if (carrier === "Maersk") return `https://www.maersk.com/tracking/${r}`;
+  if (carrier === "DHL Global Forwarding")
+    return `https://www.dhl.com/global-en/home/tracking/tracking-global-forwarding.html?submit=1&tracking-id=${r}`;
+  return `https://www.dhl.com/global-en/home/tracking/tracking-express.html?submit=1&tracking-id=${r}`;
 }

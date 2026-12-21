@@ -81,7 +81,7 @@ export function RequestForm() {
           <label className="label" htmlFor="r-method">Preferred shipping</label>
           <select id="r-method" className="input" {...f("method")}>
             <option>Either</option>
-            <option value="air">Air freight</option>
+            <option value="air">Air (DHL Express)</option>
             <option value="sea">Sea freight</option>
           </select>
         </div>

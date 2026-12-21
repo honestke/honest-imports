@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { priceProduct } from "@/lib/pricing";
+import { priceProduct, ships } from "@/lib/pricing";
 import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
 import { audit, db, ensureDb, getProductsById, getSettings } from "./db";
@@ -89,7 +89,9 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     if (!p) throw new OrderError("An item in your bag is no longer in our catalogue. Please remove it.", 409);
     if (p.availability === "Unavailable") throw new OrderError(`${p.name} is currently unavailable.`, 409);
     const qty = Math.max(1, Math.min(10, Math.floor(Number(i.qty) || 1)));
-    const method: ShippingMethod = i.method === "air" && p.airEligible ? "air" : i.method === "sea" && p.seaEligible ? "sea" : p.airEligible ? "air" : "sea";
+    const can = (m: ShippingMethod) => ships(settings, p, m);
+    const method: ShippingMethod | null = i.method === "air" && can("air") ? "air" : i.method === "sea" && can("sea") ? "sea" : can("air") ? "air" : can("sea") ? "sea" : null;
+    if (!method) throw new OrderError(`We can't ship ${p.name} yet because our shipping rates for it aren't set. Please remove it or ask us for a quote.`, 409);
     return { p, qty, method };
   });
 

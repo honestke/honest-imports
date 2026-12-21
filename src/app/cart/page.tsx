@@ -30,7 +30,7 @@ export default function CartPage() {
       <h1 className="h-section">Shopping Cart</h1>
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_360px]">
         <ul className="space-y-4">
-          {t.lines.map(({ item, p, method, b, air, sea }) => (
+          {t.lines.map(({ item, p, method, b, air, sea, pending, waiting }) => (
             <li key={p.id} className="card grid gap-4 p-4 sm:grid-cols-[110px_1fr]">
               <Link href={`/product/${p.id}`}><ProductArt product={p} label={false} sizes="96px" className="aspect-square rounded-lg" /></Link>
               <div>
@@ -44,7 +44,7 @@ export default function CartPage() {
                   </button>
                 </div>
                 <div className="mt-3">
-                  <ShippingToggle compact value={method} onChange={(m) => updateCart(p.id, { method: m })} air={air} sea={sea} />
+                  <ShippingToggle compact value={method} onChange={(m) => updateCart(p.id, { method: m })} air={air} sea={sea} pending={waiting} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
                   <div className="flex items-center rounded-lg border border-slate-300">
@@ -52,6 +52,9 @@ export default function CartPage() {
                     <span className="w-8 text-center font-semibold" aria-live="polite">{item.qty}</span>
                     <button className="px-3 py-1.5" aria-label="Increase quantity" onClick={() => updateCart(p.id, { qty: item.qty + 1 })}>+</button>
                   </div>
+                  {pending ? (
+                    <div className="text-right text-xs font-semibold text-amber-700">Shipping rates not set yet</div>
+                  ) : (
                   <div className="text-right">
                     <div className="text-xs text-slate-500">
                       Product {kes(b.supplierKes * item.qty)} · Shipping {kes(b.freight * item.qty)}
@@ -59,6 +62,7 @@ export default function CartPage() {
                     <div className="font-extrabold text-navy-900">{kes(b.total * item.qty)}</div>
                     <div className="text-xs text-slate-500" suppressHydrationWarning>Arrives ~{arrivalWindow(b.daysMin, b.daysMax, now)}</div>
                   </div>
+                  )}
                 </div>
               </div>
             </li>
@@ -67,7 +71,11 @@ export default function CartPage() {
         <aside className="card h-fit p-5 lg:sticky lg:top-36">
           <h2 className="mb-4 font-bold text-navy-900">Order summary</h2>
           <Summary t={t} />
-          <Link href="/checkout" className="btn-gold mt-5 w-full py-3">Proceed to checkout</Link>
+          {t.pending ? (
+            <button className="btn-gold mt-5 w-full py-3" disabled>Proceed to checkout</button>
+          ) : (
+            <Link href="/checkout" className="btn-gold mt-5 w-full py-3">Proceed to checkout</Link>
+          )}
           <p className="mt-3 text-[11px] text-slate-500">
             All amounts are estimates. We confirm final charges before purchasing from the retailer.
           </p>

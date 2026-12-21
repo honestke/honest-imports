@@ -26,7 +26,7 @@ const CONDITIONS = ["Brand New", "Open Box", "Refurbished", "Used"];
 const AVAILS = ["In Stock", "Limited", "On Request", "Unavailable"];
 
 function Inner({ init }: { init: Filters }) {
-  const { products, categories, source, price } = useStore();
+  const { products, categories, source, price, ships, carrier } = useStore();
   const [f, setF] = useState<Filters>(init);
   const [showFilters, setShowFilters] = useState(false);
   const upd = (k: keyof Filters) => (e: { target: { value: string } }) =>
@@ -34,8 +34,8 @@ function Inner({ init }: { init: Filters }) {
 
   const cheapest = (p: Product) =>
     Math.min(
-      p.airEligible ? price(p, "air").total : Infinity,
-      p.seaEligible ? price(p, "sea").total : Infinity,
+      ships(p, "air") ? price(p, "air").total : Infinity,
+      ships(p, "sea") ? price(p, "sea").total : Infinity,
     );
 
   const brands = useMemo(() => [...new Set(products.map((p) => p.brand))].sort(), [products]);
@@ -55,7 +55,7 @@ function Inner({ init }: { init: Filters }) {
       if (f.condition === "new" && p.condition !== "Brand New") return false;
       if (f.condition === "refurb" && p.condition === "Brand New") return false;
       if (CONDITIONS.includes(f.condition) && p.condition !== f.condition) return false;
-      if (f.ship === "air" && !p.airEligible) return false;
+      if (f.ship === "air" && !ships(p, "air")) return false;
       if (f.ship === "sea" && !p.seaEligible) return false;
       if (f.avail && p.availability !== f.avail) return false;
       if (f.tag && !p.tags.includes(f.tag)) return false;
@@ -155,8 +155,8 @@ function Inner({ init }: { init: Filters }) {
             <label className="label" htmlFor="f-ship">Shipping</label>
             <select id="f-ship" className={sel} value={f.ship} onChange={upd("ship")}>
               <option value="">Air or sea</option>
-              <option value="air">Air freight available</option>
-              <option value="sea">Sea freight available</option>
+              <option value="air">{carrier("air")} (air) available</option>
+              <option value="sea">{carrier("sea")} (sea) available</option>
             </select>
           </div>
           <div>

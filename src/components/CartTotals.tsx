@@ -4,25 +4,31 @@ import { arrivalWindow, kes } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 
 export function useCartTotals() {
-  const { cart, product, price } = useStore();
+  const { cart, product, price, ships } = useStore();
   const lines = cart
     .map((i) => {
       const p = product(i.productId);
       if (!p) return null;
-      const method = i.method === "air" && !p.airEligible ? "sea" : i.method === "sea" && !p.seaEligible ? "air" : i.method;
+      const air = ships(p, "air") ? price(p, "air") : null;
+      const sea = ships(p, "sea") ? price(p, "sea") : null;
+      const method = i.method === "air" && !air && sea ? "sea" : i.method === "sea" && !sea && air ? "air" : i.method;
+      // No carrier rates set for this item yet: it stays in the bag but cannot be priced or ordered.
+      const pending = !air && !sea;
       const b = price(p, method);
-      return { item: i, p, method, b, air: p.airEligible ? price(p, "air") : null, sea: p.seaEligible ? price(p, "sea") : null };
+      return { item: i, p, method, b, air, sea, pending, waiting: { air: p.airEligible && !air, sea: p.seaEligible && !sea } };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
-  const sum = (f: (l: (typeof lines)[number]) => number) => lines.reduce((n, l) => n + f(l) * l.item.qty, 0);
+  const sum = (f: (l: (typeof lines)[number]) => number) => lines.reduce((n, l) => n + (l.pending ? 0 : f(l) * l.item.qty), 0);
+  const pending = lines.filter((l) => l.pending).length;
   const products = sum((l) => l.b.supplierKes);
   const shipping = sum((l) => l.b.freight + l.b.insurance);
   const taxes = sum((l) => l.b.taxes);
   const fees = sum((l) => l.b.clearance + l.b.handling + l.b.localDelivery + l.b.margin);
   const total = sum((l) => l.b.total);
-  const maxDays = Math.max(0, ...lines.map((l) => l.b.daysMax));
-  const minDays = Math.max(0, ...lines.map((l) => l.b.daysMin));
-  return { lines, products, shipping, taxes, fees, total, minDays, maxDays };
+  const priced = lines.filter((l) => !l.pending);
+  const maxDays = Math.max(0, ...priced.map((l) => l.b.daysMax));
+  const minDays = Math.max(0, ...priced.map((l) => l.b.daysMin));
+  return { lines, products, shipping, taxes, fees, total, minDays, maxDays, pending };
 }
 
 export function Summary({ t }: { t: ReturnType<typeof useCartTotals> }) {
@@ -44,7 +50,13 @@ export function Summary({ t }: { t: ReturnType<typeof useCartTotals> }) {
         <dt>Estimated total</dt>
         <dd className="tabular-nums">{kes(t.total)}</dd>
       </div>
-      {t.lines.length > 0 && (
+      {t.pending > 0 && (
+        <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+          {t.pending === 1 ? "One item can't" : `${t.pending} items can't`} be priced yet because our shipping rates for it
+          aren&apos;t set. Remove {t.pending === 1 ? "it" : "them"} to check out, or ask us for a quote.
+        </p>
+      )}
+      {t.lines.length > t.pending && (
         <p className="text-xs text-slate-500" suppressHydrationWarning>
           Latest item arrives in about {t.maxDays} days{now !== null && <> (by {arrivalWindow(t.maxDays, t.maxDays, now).split(" – ")[0]})</>}.
         </p>

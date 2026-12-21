@@ -40,7 +40,7 @@ export function specGroups(p: Product): { title: string; rows: [string, string][
   const shipping = take([
     ["Shipping weight", `${p.weightKg} kg (boxed)`],
     ["Package size", `${p.dimsCm.join(" × ")} cm`],
-    ["Ships by", [p.airEligible && "Air", p.seaEligible && "Sea"].filter(Boolean).join(" or ")],
+    ["Ships by", [p.airEligible && "Air (DHL Express)", p.seaEligible && "Sea"].filter(Boolean).join(" or ")],
   ]);
   return [
     { title: "Device", rows: device },

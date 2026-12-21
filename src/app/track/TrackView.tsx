@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Tracker } from "@/components/Tracker";
-import { kes } from "@/lib/pricing";
+import { kes, trackingUrl } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
@@ -89,10 +89,25 @@ export function TrackView() {
               <div className="text-xs text-slate-500">Items</div>
               <ul>
                 {order.lines.map((l) => (
-                  <li key={l.productId}>{l.qty} × {l.name} <span className="text-slate-500">({l.method})</span></li>
+                  <li key={l.productId}>{l.qty} × {l.name} <span className="text-slate-500">({l.method === "air" ? "air" : "sea"})</span></li>
                 ))}
               </ul>
             </div>
+            {!!order.shipments?.length && (
+              <div>
+                <div className="text-xs text-slate-500">Shipment tracking</div>
+                <ul>
+                  {order.shipments.map((x) => (
+                    <li key={x.carrier + x.ref}>
+                      {x.carrier}:{" "}
+                      <a className="font-mono font-semibold text-brand underline" href={trackingUrl(x.carrier, x.ref)} target="_blank" rel="noreferrer">
+                        {x.ref}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div>
               <div className="text-xs text-slate-500">Estimated total</div>
               <div className="font-bold">{kes(order.total)}</div>

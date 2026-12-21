@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LinkIcon } from "@/components/Icons";
 import { CostBreakdown, ShippingToggle } from "@/components/Shipping";
-import { priceProduct } from "@/lib/pricing";
+import { priceProduct, ships } from "@/lib/pricing";
 import { newId, useStore } from "@/lib/store";
 import { STORES, identifyStore, type StoreDef } from "@/lib/stores";
 import type { Condition, CustomsClass, Product, ShippingMethod } from "@/lib/types";
@@ -128,8 +128,8 @@ export default function ImportPage() {
     };
   }, [complete, st, d, res, url]);
 
-  const air = draft?.airEligible ? priceProduct(store.settings, draft, "air") : null;
-  const sea = draft ? priceProduct(store.settings, draft, "sea") : null;
+  const air = draft && ships(store.settings, draft, "air") ? priceProduct(store.settings, draft, "air") : null;
+  const sea = draft && ships(store.settings, draft, "sea") ? priceProduct(store.settings, draft, "sea") : null;
   const b = method === "air" && air ? air : sea;
 
   function addToCart() {

@@ -1,6 +1,19 @@
 export type Country = "US" | "UK";
 export type Currency = "USD" | "GBP";
 export type ShippingMethod = "air" | "sea";
+export type Carrier = "DHL Express" | "DHL Global Forwarding" | "Maersk";
+export type SeaCarrier = Exclude<Carrier, "DHL Express">;
+/** Owner's confirmation that the rates entered for a method are the carrier's own. */
+export interface CarrierRates {
+  carrier: Carrier;
+  source: string;
+  setAt: string;
+}
+export interface Shipment {
+  carrier: Carrier;
+  ref: string;
+  addedAt: string;
+}
 export type Condition = "Brand New" | "Open Box" | "Refurbished" | "Used";
 export type Availability = "In Stock" | "Limited" | "On Request" | "Unavailable";
 export type VerificationLevel =
@@ -100,6 +113,10 @@ export interface PricingSettings {
   gbpToKes: number;
   fxBufferPct: number;
   freight: Record<Country, FreightRates>;
+  /** Air always goes by DHL Express; sea by the carrier chosen here. */
+  seaCarrier?: SeaCarrier;
+  /** A method is only offered once its rates are confirmed for the current carrier. */
+  carrierRates?: Partial<Record<ShippingMethod, CarrierRates>>;
   insurancePct: number;
   vatPct: number;
   idfPct: number;
@@ -267,6 +284,8 @@ export interface Order {
   split?: MoneySplit;
   /** Manual buying from the retailer by staff. */
   procurement?: Procurement[];
+  /** Carrier waybills, booking or container numbers added by staff. */
+  shipments?: Shipment[];
   events: TrackingEvent[];
 }
 

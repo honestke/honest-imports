@@ -15,9 +15,9 @@ const COND: Record<Condition, string> = {
 };
 
 export function ProductCard({ p }: { p: Product }) {
-  const { price, addToCart, toggleWishlist, wishlist, hydrated } = useStore();
-  const air = p.airEligible ? price(p, "air") : null;
-  const sea = p.seaEligible ? price(p, "sea") : null;
+  const { price, ships, carrier, settings, addToCart, toggleWishlist, wishlist, hydrated } = useStore();
+  const air = ships(p, "air") ? price(p, "air") : null;
+  const sea = ships(p, "sea") ? price(p, "sea") : null;
   const from = Math.min(air?.total ?? Infinity, sea?.total ?? Infinity);
   const loved = hydrated && wishlist.includes(p.id);
 
@@ -52,7 +52,7 @@ export function ProductCard({ p }: { p: Product }) {
           </button>
         </div>
         <div className="mt-3 text-[16px] font-extrabold tracking-[-0.5px] text-navy-900 sm:text-[19px]">
-          {Number.isFinite(from) ? kes(from) : "Quote required"}
+          {Number.isFinite(from) ? kes(from) : "Price on request"}
         </div>
         <div className="text-[10px] text-slate-500 sm:text-[11px]">
           Est. landed · supplier {money(p.supplierPrice, p.currency)}
@@ -60,13 +60,13 @@ export function ProductCard({ p }: { p: Product }) {
         </div>
         <div className="my-[10px] mb-3 flex flex-wrap gap-1.5">
           {air && (
-            <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`Air: ${kes(air.total)}`}>
-              <PlaneIcon width={11} height={11} className="mr-0.5 inline" /> Air {air.daysMin}–{air.daysMax} days
+            <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`${carrier("air")}: ${kes(air.total)}`}>
+              <PlaneIcon width={11} height={11} className="mr-0.5 inline" /> {carrier("air")} {air.daysMin}–{air.daysMax} days
             </span>
           )}
           {sea && (
-            <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`Sea: ${kes(sea.total)}`}>
-              <ShipIcon width={11} height={11} className="mr-0.5 inline" /> Sea {sea.daysMin}–{sea.daysMax} days
+            <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`${carrier("sea")}: ${kes(sea.total)}`}>
+              <ShipIcon width={11} height={11} className="mr-0.5 inline" /> {carrier("sea")} {sea.daysMin}–{sea.daysMax} days
             </span>
           )}
         </div>
@@ -80,7 +80,7 @@ export function ProductCard({ p }: { p: Product }) {
           <button
             className="flex-1 rounded-[9px] bg-brand px-2 py-[9px] text-[11px] font-bold text-[#fff] hover:bg-brand-dark disabled:opacity-50"
             disabled={p.availability === "Unavailable"}
-            onClick={() => addToCart(p.id, defaultMethod(p))}
+            onClick={() => addToCart(p.id, defaultMethod(p, settings))}
           >
             Add to bag
           </button>

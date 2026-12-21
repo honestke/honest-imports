@@ -1,8 +1,10 @@
 import { isPaid } from "@/lib/settlement";
-import { ORDER_STAGES, type Procurement, type ProcurementStatus } from "@/lib/types";
+import { ORDER_STAGES, type Carrier, type Procurement, type ProcurementStatus } from "@/lib/types";
 import { requireAdmin } from "@/server/auth";
 import { audit, db } from "@/server/db";
 import { OrderError, applyPaid, mutateOrder } from "@/server/orders";
+
+const CARRIERS: Carrier[] = ["DHL Express", "DHL Global Forwarding", "Maersk"];
 
 const PROC: ProcurementStatus[] = [
   "Ready to buy",
@@ -18,6 +20,7 @@ const PROC: ProcurementStatus[] = [
  *  { action: "record_payment", receipt }      staff found the payment on the M-Pesa statement
  *  { action: "add_event", stage, note?, reference? }
  *  { action: "procurement", index, status, supplierOrderRef?, paidAmount?, note? }
+ *  { action: "add_shipment", carrier, ref }   DHL waybill, or Maersk / DHL booking or container number
  */
 export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[id]">) {
   const denied = requireAdmin(req);
@@ -66,6 +69,16 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[
           next.paid = { amount: Math.round(amt * 100) / 100, currency: p.expected.currency };
         }
         return { ...o, procurement: o.procurement!.map((x, i) => (i === index ? next : x)) };
+      });
+    } else if (b.action === "add_shipment") {
+      const carrier = b.carrier as Carrier;
+      if (!CARRIERS.includes(carrier)) throw new OrderError("Choose DHL Express, DHL Global Forwarding or Maersk.");
+      const ref = s(b.ref, 40).toUpperCase().replace(/\s+/g, "");
+      if (!/^[A-Z0-9-]{6,30}$/.test(ref)) throw new OrderError("Enter the waybill, booking or container number (letters and digits).");
+      order = await mutateOrder(id, (o) => {
+        if (!isPaid(o.payment.status)) throw new OrderError("Record the payment before adding a shipment.", 409);
+        if (o.shipments?.some((x) => x.carrier === carrier && x.ref === ref)) throw new OrderError("That shipment is already on this order.", 409);
+        return { ...o, shipments: [...(o.shipments ?? []), { carrier, ref, addedAt: new Date().toISOString() }] };
       });
     } else {
       throw new OrderError("Unknown action.");
