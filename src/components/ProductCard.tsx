@@ -4,6 +4,7 @@ import Link from "next/link";
 import { defaultMethod, kes, money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Condition, Product } from "@/lib/types";
+import { HeartIcon, PlaneIcon, ShipIcon } from "./Icons";
 import { ProductArt } from "./ProductArt";
 
 const COND: Record<Condition, string> = {
@@ -23,9 +24,9 @@ export function ProductCard({ p }: { p: Product }) {
   return (
     <article className="group min-w-0 overflow-hidden rounded-[17px] border border-slate-200 bg-white transition duration-200 hover:-translate-y-[3px] hover:shadow-soft">
       <Link href={`/product/${p.id}`} className="relative block" aria-label={p.name}>
-        <ProductArt product={p} className="h-[145px] sm:h-[190px] [&_.art]:group-hover:scale-[1.07]" size="text-[60px] sm:text-[76px]" />
+        <ProductArt product={p} className="h-[145px] sm:h-[190px] [&_.art]:group-hover:scale-[1.05]" />
         <span className="absolute top-3 left-3 rounded-full border border-slate-200 bg-white px-2 py-[5px] text-[10px] font-bold text-navy-900">
-          {p.country === "US" ? "🇺🇸 US" : "🇬🇧 UK"}
+          {p.country === "US" ? "USA" : "UK"}
         </span>
         <span className={`absolute top-3 right-3 rounded-full px-2 py-[5px] text-[10px] font-bold ${COND[p.condition]}`}>{p.condition}</span>
       </Link>
@@ -47,7 +48,7 @@ export function ProductCard({ p }: { p: Product }) {
             aria-pressed={loved}
             className={`shrink-0 text-sm ${loved ? "text-[#e11d48]" : "hover:text-brand"}`}
           >
-            {loved ? "♥" : "♡"}
+            <HeartIcon width={16} height={16} className={loved ? "fill-[#e11d48]" : ""} />
           </button>
         </div>
         <div className="mt-3 text-[16px] font-extrabold tracking-[-0.5px] text-navy-900 sm:text-[19px]">
@@ -60,12 +61,12 @@ export function ProductCard({ p }: { p: Product }) {
         <div className="my-[10px] mb-3 flex flex-wrap gap-1.5">
           {air && (
             <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`Air: ${kes(air.total)}`}>
-              ✈ Air {air.daysMin}–{air.daysMax} days
+              <PlaneIcon width={11} height={11} className="mr-0.5 inline" /> Air {air.daysMin}–{air.daysMax} days
             </span>
           )}
           {sea && (
             <span className="rounded-[7px] bg-navy-50 px-[7px] py-[5px] text-[10px] text-slate-500" title={`Sea: ${kes(sea.total)}`}>
-              ▰ Sea {sea.daysMin}–{sea.daysMax} days
+              <ShipIcon width={11} height={11} className="mr-0.5 inline" /> Sea {sea.daysMin}–{sea.daysMax} days
             </span>
           )}
         </div>

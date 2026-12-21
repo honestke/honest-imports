@@ -71,6 +71,15 @@ export function ShippingToggle({
   );
 }
 
+function MethodLabel({ m }: { m: ShippingMethod }) {
+  const Icon = m === "air" ? PlaneIcon : ShipIcon;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Icon width={13} height={13} /> {m === "air" ? "Air" : "Sea"}
+    </span>
+  );
+}
+
 type Row = { k: string; get: (b: PriceBreakdown) => number; hint?: (b: PriceBreakdown) => string; group?: string };
 
 const ROWS: Row[] = [
@@ -130,12 +139,10 @@ export function CostBreakdown({
               <th key={c.method} className={`${cell(c.method)} font-bold`}>
                 {onSelect && two ? (
                   <button type="button" onClick={() => onSelect(c.method)} className="underline-offset-2 hover:underline">
-                    {c.method === "air" ? "✈ Air" : "⛴ Sea"}
+                    <MethodLabel m={c.method} />
                   </button>
-                ) : c.method === "air" ? (
-                  "✈ Air"
                 ) : (
-                  "⛴ Sea"
+                  <MethodLabel m={c.method} />
                 )}
               </th>
             ))}
@@ -233,7 +240,7 @@ export function WeightExplainer({
       <div className="space-y-4 border-t border-slate-200 px-4 py-4 text-[13px]">
         {showAir && (
           <div>
-            <p className="mb-2 font-semibold text-navy-900">✈ Air freight</p>
+            <p className="mb-2 flex items-center gap-1.5 font-semibold text-navy-900"><PlaneIcon width={15} height={15} /> Air freight</p>
             <ol className="space-y-1.5">
               {steps.map(([k, v, note]) => (
                 <li key={k} className="grid grid-cols-[1fr_auto] gap-x-3">
@@ -258,7 +265,7 @@ export function WeightExplainer({
         )}
         {showSea && (
           <div>
-            <p className="mb-1 font-semibold text-navy-900">⛴ Sea freight</p>
+            <p className="mb-1 flex items-center gap-1.5 font-semibold text-navy-900"><ShipIcon width={15} height={15} /> Sea freight</p>
             <p className="text-slate-600">
               Sea freight shares a container and is charged by volume. This item measures{" "}
               {(volCm3 / 1_000_000).toFixed(3)} CBM; the minimum is {w.minCbm} CBM, so it is billed as{" "}

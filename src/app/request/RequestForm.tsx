@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CheckIcon } from "@/components/Icons";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { newId, useStore } from "@/lib/store";
@@ -11,9 +12,9 @@ export function RequestForm() {
   const store = useStore();
   const [sent, setSent] = useState(sp.get("sent") === "1");
   const [form, setForm] = useState({
-    url: "",
-    name: "",
-    country: "Either" as ProductRequest["country"],
+    url: sp.get("url") ?? "",
+    name: sp.get("name") ?? "",
+    country: (["US", "UK"].includes(sp.get("country") ?? "") ? sp.get("country") : "Either") as ProductRequest["country"],
     description: "",
     method: "Either" as ProductRequest["method"],
     info: "",
@@ -27,7 +28,7 @@ export function RequestForm() {
   if (sent)
     return (
       <div className="container-x max-w-xl py-20 text-center">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</div>
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-2xl text-emerald-600"><CheckIcon width={26} height={26} /></div>
         <h1 className="mt-4 text-2xl font-extrabold text-navy-900">Request received</h1>
         <p className="mt-2 text-slate-600">
           Our sourcing team will review it and send a quotation. You can follow your requests from your account.

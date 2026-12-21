@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConditionBadge, SampleTag } from "@/components/Badges";
-import { HeartIcon, ShieldIcon } from "@/components/Icons";
+import { CheckIcon, HeartIcon, InfoIcon, PinIcon, ShieldIcon, TruckIcon, UserIcon } from "@/components/Icons";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductGallery } from "@/components/ProductGallery";
 import { CostBreakdown, ShippingToggle, WeightExplainer } from "@/components/Shipping";
@@ -64,7 +64,7 @@ export function ProductView({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-1.5">
             <ConditionBadge c={p.condition} />
             <span className="chip bg-white text-slate-700 ring-1 ring-slate-200">
-              {p.country === "US" ? "🇺🇸" : "🇬🇧"} From {countryName(p.country)}
+              <PinIcon width={12} height={12} /> From {countryName(p.country)}
             </span>
             {p.isSample && <SampleTag />}
           </div>
@@ -199,11 +199,11 @@ export function ProductView({ id }: { id: string }) {
       <section className="mt-12">
         <h2 className="h-section mb-4 text-[24px]">Buying with confidence</h2>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <TrustCard icon="🛡" title="Warranty">
+          <TrustCard icon={ShieldIcon} title="Warranty">
             <p>{p.warranty}</p>
             <p className="mt-2 text-slate-500">{warrantyNote(p)}</p>
           </TrustCard>
-          <TrustCard icon="🏬" title="Seller">
+          <TrustCard icon={UserIcon} title="Seller">
             <p>
               <b>{p.retailer}</b> · {p.sellerType} · {countryName(p.country)}
             </p>
@@ -218,7 +218,7 @@ export function ProductView({ id }: { id: string }) {
               </a>
             )}
           </TrustCard>
-          <TrustCard icon="↩" title="Returns">
+          <TrustCard icon={TruckIcon} title="Returns">
             <p>
               Cross-border returns depend on {p.retailer}&apos;s policy and often aren&apos;t possible once an item has left{" "}
               {countryName(p.country)}.
@@ -226,11 +226,11 @@ export function ProductView({ id }: { id: string }) {
             <p className="mt-2 text-slate-500">We tell you the return terms for this item before you pay.</p>
           </TrustCard>
           {compatibility(p).map((c) => (
-            <TrustCard key={c.title} icon={c.tone === "warn" ? "⚠" : c.tone === "ok" ? "✓" : "ⓘ"} title={c.title} tone={c.tone}>
+            <TrustCard key={c.title} icon={c.tone === "ok" ? CheckIcon : InfoIcon} title={c.title} tone={c.tone}>
               <p>{c.body}</p>
             </TrustCard>
           ))}
-          <TrustCard icon="🔒" title="Order protection">
+          <TrustCard icon={ShieldIcon} title="Order protection">
             <ul className="list-disc space-y-1 pl-4">
               <li>You approve the final total before we buy.</li>
               <li>M-Pesa payment is matched to your order number.</li>
@@ -330,11 +330,11 @@ function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
         <>
           {diff === 0 ? (
             <p className="text-slate-700">
-              🔔 Watching the price. No change since {fmtDate(w.at)} ({kes(w.total)}, {w.method}).
+              Watching the price. No change since {fmtDate(w.at)} ({kes(w.total)}, {w.method}).
             </p>
           ) : (
             <p className={diff < 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>
-              🔔 Price {diff < 0 ? "dropped" : "rose"} by {kes(Math.abs(diff))} since {fmtDate(w.at)}: was {kes(w.total)}, now{" "}
+              Price {diff < 0 ? "dropped" : "rose"} by {kes(Math.abs(diff))} since {fmtDate(w.at)}: was {kes(w.total)}, now{" "}
               {kes(current)} ({w.method}).
             </p>
           )}
@@ -353,7 +353,7 @@ function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
             store.notify("We'll show you here if this price changes");
           }}
         >
-          🔔 Tell me if this price changes
+          Tell me if this price changes
         </button>
       )}
       <p className="mt-1 text-[11px] text-slate-500">For now, changes show on this page on this device. Email and SMS alerts will come with customer accounts.</p>
@@ -391,12 +391,12 @@ function DeliveryJourney({ b }: { b: PriceBreakdown }) {
   );
 }
 
-function TrustCard({ icon, title, tone, children }: { icon: string; title: string; tone?: "info" | "warn" | "ok"; children: React.ReactNode }) {
+function TrustCard({ icon: Icon, title, tone, children }: { icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactNode; title: string; tone?: "info" | "warn" | "ok"; children: React.ReactNode }) {
   const box = tone === "warn" ? "border-amber-300 bg-amber-50/60 dark:bg-[#2a2210]" : "border-slate-200 bg-white";
   return (
     <div className={`rounded-2xl border p-4 text-[13px] text-slate-700 transition hover:shadow-soft ${box}`}>
       <h3 className="mb-1.5 flex items-center gap-2 text-sm font-bold text-navy-900">
-        <span aria-hidden="true">{icon}</span>
+        <Icon width={16} height={16} className={tone === "warn" ? "text-amber-600" : "text-brand"} />
         {title}
       </h3>
       {children}

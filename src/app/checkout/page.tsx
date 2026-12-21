@@ -1,14 +1,40 @@
 "use client";
 
 import Link from "next/link";
+import { CheckIcon } from "@/components/Icons";
 import { useState } from "react";
 import { Summary, useCartTotals } from "@/components/CartTotals";
 import { KENYA_COUNTIES } from "@/data/counties";
 import { kes } from "@/lib/pricing";
 import { newId, useStore } from "@/lib/store";
-import type { Order } from "@/lib/types";
+import { buildProcurement, computeSplit } from "@/lib/settlement";
+import type { Order, Product } from "@/lib/types";
 
 type Pay = { state: "idle" | "sending" | "sent" | "manual" | "error"; msg?: string };
+
+type Recheck = { productId: string; status: "same" | "changed" | "gone" | "unchecked"; from?: number; to?: number };
+
+/** Re-check live supplier prices just before payment. Only products linked to a live integration can be checked. */
+async function recheckLive(products: Product[]): Promise<Recheck[]> {
+  return Promise.all(
+    products.map(async (p): Promise<Recheck> => {
+      if (!p.supplierRef) return { productId: p.id, status: "unchecked" };
+      try {
+        const q = new URLSearchParams({ supplier: p.supplierRef.supplierId, id: p.supplierRef.externalId });
+        const res = await fetch(`/api/suppliers/offer?${q}`);
+        const j = await res.json();
+        if (res.status === 404) return { productId: p.id, status: "gone" };
+        if (!j.ok) return { productId: p.id, status: "unchecked" };
+        if (j.offer.stock === "out_of_stock") return { productId: p.id, status: "gone" };
+        return j.offer.price === p.supplierPrice
+          ? { productId: p.id, status: "same" }
+          : { productId: p.id, status: "changed", from: p.supplierPrice, to: j.offer.price };
+      } catch {
+        return { productId: p.id, status: "unchecked" };
+      }
+    }),
+  );
+}
 
 export default function CheckoutPage() {
   const store = useStore();
@@ -26,6 +52,7 @@ export default function CheckoutPage() {
   const [placed, setPlaced] = useState<Order | null>(null);
   const [pay, setPay] = useState<Pay>({ state: "idle" });
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
   const f = (k: keyof typeof form) => ({
     value: form[k],
     onChange: (e: { target: { value: string } }) => setForm((x) => ({ ...x, [k]: e.target.value })),
@@ -41,20 +68,54 @@ export default function CheckoutPage() {
       });
       const data = await res.json();
       if (res.status === 503) setPay({ state: "manual" });
-      else if (data.ok) setPay({ state: "sent", msg: "Check your phone and enter your M-Pesa PIN to pay." });
+      else if (data.ok) {
+        // The prompt was sent; only the M-Pesa callback on the server can mark it paid.
+        store.set("orders", (os) => os.map((o) => (o.id === order.id ? { ...o, payment: { ...o.payment, status: "Payment pending" } } : o)));
+        setPay({ state: "sent", msg: "Check your phone and enter your M-Pesa PIN to pay." });
+      }
       else setPay({ state: "error", msg: data.reason ?? data.data?.errorMessage ?? "M-Pesa request failed." });
     } catch {
       setPay({ state: "manual" });
     }
   }
 
-  function placeOrder(e: React.FormEvent) {
+  async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
     if (!/^(?:\+?254|0)?[17]\d{8}$/.test(form.phone.replace(/\s/g, ""))) {
       setError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
       return;
     }
     setError("");
+    setChecking(true);
+    const checks = await recheckLive(t.lines.map((l) => l.p));
+    setChecking(false);
+    const moved = checks.filter((c) => c.status === "changed" || c.status === "gone");
+    if (moved.length) {
+      const at = new Date().toISOString();
+      store.set("products", (ps) =>
+        ps.map((p) => {
+          const c = moved.find((m) => m.productId === p.id);
+          if (!c) return p;
+          return c.status === "gone"
+            ? { ...p, availability: "Unavailable" as const, priceCheckedAt: at }
+            : { ...p, supplierPrice: c.to!, priceCheckedAt: at };
+        }),
+      );
+      setError(
+        moved
+          .map((c) => {
+            const p = t.lines.find((l) => l.p.id === c.productId)!.p;
+            return c.status === "gone"
+              ? `${p.name} is no longer available from ${p.retailer}. Please remove it from your bag.`
+              : `The retailer's price for ${p.name} changed from ${c.from} to ${c.to} ${p.currency}. Your total has been updated; please review it before paying.`;
+          })
+          .join(" "),
+      );
+      return;
+    }
+    const at = new Date().toISOString();
+    const settle = t.lines.map((l) => ({ p: l.p, qty: l.item.qty, b: l.b }));
+    const unchecked = new Set(checks.filter((c) => c.status === "unchecked").map((c) => c.productId));
     const order: Order = {
       id: newId("HI"),
       createdAt: new Date().toISOString(),
@@ -68,6 +129,12 @@ export default function CheckoutPage() {
       })),
       total: t.total,
       payment: { method: "M-Pesa", status: "Awaiting payment" },
+      split: computeSplit(settle),
+      procurement: buildProcurement(settle, at, (p) =>
+        p.supplierRef && !unchecked.has(p.id)
+          ? `Live price re-checked at checkout ${at.slice(0, 16).replace("T", " ")} UTC`
+          : `Price not re-checked live (${p.isSample ? "sample listing" : "no live connection"}); confirm on the retailer before buying`,
+      ),
       events: [{ stage: 0, at: new Date().toISOString(), note: "Order placed online" }],
     };
     store.set("orders", (o) => [order, ...o]);
@@ -85,7 +152,7 @@ export default function CheckoutPage() {
     return (
       <div className="container-x max-w-2xl py-16">
         <div className="card p-8 text-center">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</div>
+          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-2xl text-emerald-600"><CheckIcon width={26} height={26} /></div>
           <h1 className="mt-4 text-2xl font-extrabold text-navy-900">Order received</h1>
           <p className="mt-1 text-slate-600">
             Order number <b className="font-mono">{placed.id}</b> · Estimated total <b>{kes(placed.total)}</b>
@@ -178,7 +245,7 @@ export default function CheckoutPage() {
               {t.lines.map((l) => (
                 <li key={l.p.id} className="flex justify-between gap-3">
                   <span>{l.item.qty} × {l.p.name}</span>
-                  <span className="font-semibold">{l.method === "air" ? "✈ Air" : "⛴ Sea"} · {l.b.daysMin}–{l.b.daysMax} days</span>
+                  <span className="font-semibold">{l.method === "air" ? "Air" : "Sea"} · {l.b.daysMin}–{l.b.daysMax} days</span>
                 </li>
               ))}
             </ul>
@@ -192,7 +259,7 @@ export default function CheckoutPage() {
             Payment: M-Pesa
           </div>
           {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length}>Place order</button>
+          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || checking}>{checking ? "Checking live prices…" : "Place order"}</button>
           <p className="mt-3 text-[11px] text-slate-500">
             By placing an order you agree that the total is an estimate. We confirm final charges
             before purchasing from the retailer.

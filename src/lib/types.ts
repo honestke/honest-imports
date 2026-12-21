@@ -33,6 +33,8 @@ export interface Product {
   category: CategoryId;
   subcategory: string;
   condition: Condition;
+  /** Supplier grade for refurbished/used stock, verbatim (e.g. Back Market "Excellent"). */
+  grade?: string;
   country: Country;
   retailer: string;
   /** What kind of seller this is. Only displayed as "verified" if verifiedAt is set. */
@@ -58,6 +60,8 @@ export interface Product {
   /** Further supplier photos (other angles), shown in the gallery after image. */
   images?: string[];
   sourceUrl?: string;
+  /** Link to a connected supplier integration, so prices can be re-checked live. */
+  supplierRef?: { supplierId: string; externalId: string };
   phone?: {
     storage: string;
     colour: string;
@@ -186,6 +190,51 @@ export interface TrackingEvent {
   reference?: string;
 }
 
+export type PaymentStatus =
+  | "Awaiting payment"
+  | "Payment pending"
+  | "Paid"
+  | "Failed"
+  | "Cancelled"
+  | "Refunded"
+  // legacy value from earlier builds
+  | "Confirmed";
+
+/** Money owed to the retailer vs kept by HONEST IMPORTS, in KSh. */
+export interface MoneySplit {
+  supplierKes: number;
+  /** Freight, duty/VAT and clearance paid to third parties on the customer's behalf. */
+  passThroughKes: number;
+  businessKes: number;
+  totalKes: number;
+  fxRate: Partial<Record<Currency, number>>;
+  supplierForeign: { amount: number; currency: Currency }[];
+}
+
+export type ProcurementStatus =
+  | "Awaiting payment confirmation"
+  | "Ready to buy"
+  | "Price changed - review"
+  | "Purchased from supplier"
+  | "Supplier payment failed"
+  | "Out of stock at supplier"
+  | "Cancelled";
+
+export interface Procurement {
+  productId: string;
+  retailer: string;
+  sourceUrl?: string;
+  /** Link to a connected supplier integration, so prices can be re-checked live. */
+  supplierRef?: { supplierId: string; externalId: string };
+  expected: { amount: number; currency: Currency };
+  status: ProcurementStatus;
+  /** Filled by staff after buying: retailer order number and amount actually paid. */
+  supplierOrderRef?: string;
+  paid?: { amount: number; currency: Currency };
+  updatedAt: string;
+  note?: string;
+}
+
 export interface OrderLine {
   productId: string;
   name: string;
@@ -210,9 +259,14 @@ export interface Order {
   total: number;
   payment: {
     method: "M-Pesa";
-    status: "Awaiting payment" | "Confirmed" | "Failed";
+    /** Only the server (M-Pesa callback) may move this to "Paid". */
+    status: PaymentStatus;
     reference?: string;
   };
+  /** How the customer's money divides; recorded at checkout from the same breakdown the customer saw. */
+  split?: MoneySplit;
+  /** Manual buying from the retailer by staff. */
+  procurement?: Procurement[];
   events: TrackingEvent[];
 }
 

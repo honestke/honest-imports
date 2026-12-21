@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { LiveRetailerSearch } from "@/components/LiveRetailerSearch";
 import { ProductGrid } from "@/components/ProductCard";
 import { useStore } from "@/lib/store";
 import type { Product } from "@/lib/types";
@@ -172,7 +173,10 @@ function Inner({ init }: { init: Filters }) {
             Clear filters
           </button>
         </aside>
-        <ProductGrid items={items} />
+        <div className="min-w-0">
+          <ProductGrid items={items} />
+          {f.q.trim().length >= 2 && <LiveRetailerSearch q={f.q.trim()} />}
+        </div>
       </div>
     </div>
   );

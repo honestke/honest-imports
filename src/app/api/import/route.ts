@@ -1,5 +1,6 @@
 import { extractFromHtml, suggestClass } from "@/lib/extract";
 import { identifyStore } from "@/lib/stores";
+import { liveSearchPlugins, log } from "@/server/suppliers/registry";
 
 const MAX_BYTES = 3_000_000;
 
@@ -19,6 +20,37 @@ export async function POST(request: Request) {
       reason:
         "We don't recognise this website yet. Submit the product manually and our team will quote it.",
     });
+  }
+
+  // Prefer an official supplier API when one is connected for this retailer.
+  const parsed = new URL(url);
+  for (const p of await liveSearchPlugins()) {
+    if (!p.fromUrl) continue;
+    try {
+      const offer = await p.fromUrl(parsed);
+      if (offer) {
+        return Response.json({
+          ok: true,
+          stage: "api",
+          store,
+          data: {
+            name: offer.title,
+            brand: offer.brand,
+            model: offer.model,
+            image: offer.images[0],
+            price: offer.price,
+            currency: offer.currency,
+            condition: offer.condition,
+            availability: offer.stock,
+          },
+          offer,
+          missing: [],
+          currencyMismatch: false,
+        });
+      }
+    } catch (e) {
+      log(p.id, "error", `URL lookup failed: ${(e as Error).message}`);
+    }
   }
 
   // Only fetch hosts in the store registry (identifyStore guarantees this).

@@ -6,10 +6,13 @@ import { ConditionBadge } from "@/components/Badges";
 import { kes, money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
+import { isPaid } from "@/lib/settlement";
+import { BuyingQueue } from "./BuyingQueue";
+import { Integrations } from "./Integrations";
 import { PricingPanel } from "./PricingPanel";
 import { ProductEditor, blankProduct } from "./ProductEditor";
 
-const TABS = ["Overview", "Products", "Pricing", "Orders", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+const TABS = ["Overview", "Products", "Pricing", "Orders", "Buying queue", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
 
 const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
@@ -26,7 +29,7 @@ function Stat({ k, v, sub }: { k: string; v: string | number; sub?: string }) {
 
 function Overview() {
   const { orders, requests, products, price, product } = useStore();
-  const paid = orders.filter((o) => o.payment.status === "Confirmed");
+  const paid = orders.filter((o) => isPaid(o.payment.status));
   const breakdown = (o: Order) =>
     o.lines.map((l) => {
       const p = product(l.productId);
@@ -175,7 +178,7 @@ function Orders() {
             <button className="flex w-full flex-wrap items-center justify-between gap-3 text-left text-sm" onClick={() => { setOpen(open === o.id ? null : o.id); setEv({ stage: Math.min(s + 1, 10), note: "", reference: "" }); }} aria-expanded={open === o.id}>
               <span className="font-mono font-bold">{o.id}</span>
               <span>{o.customer.name} · {o.customer.phone}</span>
-              <span className={`chip ${o.payment.status === "Confirmed" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{o.payment.status}</span>
+              <span className={`chip ${isPaid(o.payment.status) ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{isPaid(o.payment.status) ? "Paid" : o.payment.status}</span>
               <span className="text-slate-600">{ORDER_STAGES[s]}</span>
               <span className="font-semibold">{kes(o.total)}</span>
             </button>
@@ -184,16 +187,28 @@ function Orders() {
                 <div>
                   <h4 className="font-bold text-navy-900">Items</h4>
                   <ul className="mt-1">{o.lines.map((l) => <li key={l.productId}>{l.qty} × {l.name} ({l.method}) — {kes(l.unitEstimate)} each</li>)}</ul>
+                  {o.split && (
+                    <>
+                      <h4 className="mt-3 font-bold text-navy-900">Where the money goes</h4>
+                      <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 text-xs">
+                        <dt>Retailer (item price{o.split.supplierForeign.map((f) => ` ${money(f.amount, f.currency)}`).join(" +")})</dt><dd className="text-right tabular-nums">{kes(o.split.supplierKes)}</dd>
+                        <dt>Freight, insurance, taxes, clearance, delivery</dt><dd className="text-right tabular-nums">{kes(o.split.passThroughKes)}</dd>
+                        <dt>HONEST IMPORTS (handling, service, rounding)</dt><dd className="text-right tabular-nums">{kes(o.split.businessKes)}</dd>
+                        <dt className="font-semibold">Total</dt><dd className="text-right font-semibold tabular-nums">{kes(o.split.totalKes)}</dd>
+                      </dl>
+                    </>
+                  )}
                   <h4 className="mt-3 font-bold text-navy-900">Deliver to</h4>
                   <p>{o.customer.address}, {o.customer.town}, {o.customer.county} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
                   <h4 className="mt-3 font-bold text-navy-900">History</h4>
                   <ul className="text-xs text-slate-600">{o.events.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString("en-KE")} — {ORDER_STAGES[e.stage]}{e.reference && ` · ${e.reference}`}{e.note && ` · ${e.note}`}</li>)}</ul>
                 </div>
                 <div className="space-y-4">
-                  {o.payment.status !== "Confirmed" && (
-                    <form className="rounded-lg bg-emerald-50 p-3" onSubmit={(e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")); upd(o.id, (x) => ({ ...x, payment: { ...x.payment, status: "Confirmed", reference: ref }, events: x.events.some((v) => v.stage === 1) ? x.events : [...x.events, { stage: 1, at: new Date().toISOString(), reference: ref, note: "M-Pesa payment confirmed" }] })); }}>
-                      <label className="label" htmlFor={`ref-${o.id}`}>Confirm payment — M-Pesa receipt</label>
-                      <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Confirm</button></div>
+                  {!isPaid(o.payment.status) && (
+                    <form className="rounded-lg bg-emerald-50 p-3" onSubmit={(e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")); upd(o.id, (x) => ({ ...x, payment: { ...x.payment, status: "Paid", reference: ref }, procurement: x.procurement?.map((pr) => pr.status === "Awaiting payment confirmation" ? { ...pr, status: "Ready to buy" as const, updatedAt: new Date().toISOString() } : pr), events: x.events.some((v) => v.stage === 1) ? x.events : [...x.events, { stage: 1, at: new Date().toISOString(), reference: ref, note: "M-Pesa payment received" }] })); }}>
+                      <label className="label" htmlFor={`ref-${o.id}`}>Record payment found on the M-Pesa statement</label>
+                      <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required pattern="[A-Z0-9]{10}" title="10-character M-Pesa receipt, e.g. SLK4H7XQ2P" placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Record</button></div>
+                      <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({kes(o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
                     </form>
                   )}
                   <form className="rounded-lg bg-navy-50 p-3" onSubmit={(e) => { e.preventDefault(); upd(o.id, (x) => ({ ...x, events: [...x.events, { stage: ev.stage, at: new Date().toISOString(), note: ev.note || undefined, reference: ev.reference || undefined }] })); setEv({ stage: Math.min(ev.stage + 1, 10), note: "", reference: "" }); }}>
@@ -227,7 +242,7 @@ function Customers() {
           {customers.map((c) => {
             const os = orders.filter((o) => o.customer.email.toLowerCase() === c.email.toLowerCase());
             return (
-              <tr key={c.email} className="border-t"><td className="p-3 font-semibold">{c.name}</td><td className="p-3">{c.email}</td><td className="p-3">{c.phone}</td><td className="p-3">{os.length}</td><td className="p-3">{kes(os.filter((o) => o.payment.status === "Confirmed").reduce((n, o) => n + o.total, 0))}</td></tr>
+              <tr key={c.email} className="border-t"><td className="p-3 font-semibold">{c.name}</td><td className="p-3">{c.email}</td><td className="p-3">{c.phone}</td><td className="p-3">{os.length}</td><td className="p-3">{kes(os.filter((o) => isPaid(o.payment.status)).reduce((n, o) => n + o.total, 0))}</td></tr>
             );
           })}
           {!customers.length && <tr><td colSpan={5} className="p-3 text-slate-500">No customers yet.</td></tr>}
@@ -298,7 +313,7 @@ function Sync() {
       <div className="card p-5 text-sm">
         <h3 className="font-bold text-navy-900">Supplier integrations</h3>
         <p className="mt-1 text-slate-600">
-          No supplier API or product feed is connected yet. Prices update when an administrator edits
+          Live connections (eBay, Best Buy) are managed under Retailer integrations. Other prices update when an administrator edits
           a product, imports it from a URL, or uploads a catalogue file below. Landed prices recalculate
           automatically whenever supplier prices, exchange rates or freight rates change.
         </p>
@@ -353,7 +368,7 @@ export default function AdminPage() {
           <p className="text-sm text-slate-500">Products, pricing, orders, customers and catalogue management.</p>
         </div>
         <p className="max-w-md rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Preview mode: data is stored in this browser and the dashboard is not access-controlled.
+          Preview mode: orders and catalogue are stored in this browser. Retailer integrations are server-side and need the admin token.
           Role-based staff login comes with the backend before launch.
         </p>
       </div>
@@ -371,6 +386,8 @@ export default function AdminPage() {
             {tab === "Products" && <Products />}
             {tab === "Pricing" && <PricingPanel />}
             {tab === "Orders" && <Orders />}
+            {tab === "Buying queue" && <BuyingQueue />}
+            {tab === "Retailer integrations" && <Integrations />}
             {tab === "Customers" && <Customers />}
             {tab === "Requests" && <Requests />}
             {tab === "Support" && <Support />}

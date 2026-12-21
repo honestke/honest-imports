@@ -32,7 +32,7 @@ export default function CartPage() {
         <ul className="space-y-4">
           {t.lines.map(({ item, p, method, b, air, sea }) => (
             <li key={p.id} className="card grid gap-4 p-4 sm:grid-cols-[110px_1fr]">
-              <Link href={`/product/${p.id}`}><ProductArt product={p} className="aspect-square rounded-lg" /></Link>
+              <Link href={`/product/${p.id}`}><ProductArt product={p} label={false} sizes="96px" className="aspect-square rounded-lg" /></Link>
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>

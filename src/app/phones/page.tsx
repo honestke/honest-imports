@@ -65,7 +65,7 @@ export default function PhonesPage() {
           return (
             <article key={p.id} className="card grid gap-5 p-4 md:grid-cols-[160px_1fr_220px]">
               <Link href={`/product/${p.id}`}>
-                <ProductArt product={p} className="aspect-square rounded-lg" />
+                <ProductArt product={p} label={false} sizes="96px" className="aspect-square rounded-lg" />
               </Link>
               <div>
                 <div className="flex flex-wrap gap-1">

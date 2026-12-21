@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Product } from "@/lib/types";
+import { repPhoto } from "@/data/productPhotos";
+import { CloseIcon, InfoIcon, SearchIcon } from "./Icons";
 import { ProductArt } from "./ProductArt";
 
 export function productImages(p: Pick<Product, "image" | "images">) {
@@ -43,14 +45,17 @@ export function ProductGallery({ p }: { p: Product }) {
       <div>
         <ProductArt
           product={p}
-          size="text-[140px] sm:text-[180px]"
+          sizes="(max-width: 1024px) 100vw, 640px"
           className="aspect-square rounded-[26px] border border-slate-200"
         />
         <p className="mt-3 flex gap-2 rounded-xl bg-navy-50 px-3 py-2.5 text-xs text-slate-600">
-          <span aria-hidden="true">ⓘ</span>
+          <InfoIcon width={16} height={16} className="mt-px shrink-0 text-brand" />
           <span>
-            <b className="text-navy-900">Illustration, not a product photo.</b> Supplier photos of this exact item are
-            added when the listing is checked against the retailer. We don&apos;t use look-alike stock images.
+            <b className="text-navy-900">Representative photo of this type of product, not the exact listing.</b>{" "}
+            Photos of the exact item from {p.retailer} are added when the listing is checked against the retailer.{" "}
+            <a href={repPhoto(p).page} target="_blank" rel="noreferrer" className="underline">
+              Photo via Unsplash
+            </a>
           </span>
         </p>
       </div>
@@ -81,7 +86,7 @@ export function ProductGallery({ p }: { p: Product }) {
           style={zoom ? { transform: "scale(2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
         />
         <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-[#101828]/70 px-2.5 py-1 text-[11px] font-semibold text-[#fff] opacity-0 transition group-hover:opacity-100">
-          🔍 Click to enlarge
+          <SearchIcon width={12} height={12} className="mr-1 inline" />Click to enlarge
         </span>
         {n > 1 && (
           <>
@@ -118,7 +123,7 @@ export function ProductGallery({ p }: { p: Product }) {
               {p.name} · {i + 1} / {n}
             </span>
             <button onClick={() => setOpen(false)} className="rounded-lg px-3 py-1.5 hover:bg-[#ffffff1a]" aria-label="Close">
-              ✕
+              <CloseIcon />
             </button>
           </div>
           <div className="relative flex-1">

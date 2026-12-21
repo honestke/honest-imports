@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { CheckIcon, PlaneIcon, SearchIcon, ShipIcon, TruckIcon } from "@/components/Icons";
 import { Photo, PhotoCredit } from "@/components/Photo";
+import { PHOTOS } from "@/data/photos";
+import { REP_PHOTOS, repPhotoUrl } from "@/data/productPhotos";
 import { ProductGrid } from "@/components/ProductCard";
 import { RouteGlobe } from "@/components/RouteGlobe";
 import { kes } from "@/lib/pricing";
@@ -11,20 +14,20 @@ import { useStore } from "@/lib/store";
 import type { Product } from "@/lib/types";
 
 const CATS = [
-  { id: "All", label: "All products", emoji: "✦" },
-  { id: "phones", label: "Phones", emoji: "📱" },
-  { id: "computers", label: "Computers", emoji: "💻" },
-  { id: "electronics", label: "Electronics", emoji: "🎧" },
-  { id: "gaming", label: "Gaming", emoji: "🎮" },
-  { id: "fashion", label: "Fashion", emoji: "👟" },
-  { id: "home", label: "Home & living", emoji: "🏠" },
+  { id: "All", label: "All products", photo: PHOTOS.warehouse.id },
+  { id: "phones", label: "Phones", photo: REP_PHOTOS["iphone-16-128-uk"].id },
+  { id: "computers", label: "Computers", photo: REP_PHOTOS["macbook-air-m4-13-us"].id },
+  { id: "electronics", label: "Electronics", photo: REP_PHOTOS["sony-wh1000xm6-uk"].id },
+  { id: "gaming", label: "Gaming", photo: REP_PHOTOS["ps5-pro-uk"].id },
+  { id: "fashion", label: "Fashion", photo: REP_PHOTOS["nike-af1-us"].id },
+  { id: "home", label: "Home & living", photo: REP_PHOTOS["wayfair-sofa-us"].id },
 ];
 
-const TRUST = [
-  ["◎", "Clear pricing", "Know the estimate upfront"],
-  ["✈", "Flexible shipping", "Air or sea freight options"],
-  ["⌂", "Kenya delivery", "One journey, tracked"],
-  ["♡", "Personal sourcing", "We help find your item"],
+const TRUST: [React.ReactNode, string, string][] = [
+  [<CheckIcon key="i" width={18} height={18} />, "Clear pricing", "Know the estimate upfront"],
+  [<PlaneIcon key="i" width={18} height={18} />, "Flexible shipping", "Air or sea freight options"],
+  [<TruckIcon key="i" width={18} height={18} />, "Kenya delivery", "One journey, tracked"],
+  [<SearchIcon key="i" width={18} height={18} />, "Personal sourcing", "We help find your item"],
 ];
 
 const STEPS = [
@@ -43,11 +46,11 @@ const FAQ = [
   ["How do I pay?", "Checkout uses M-Pesa. Your final total is confirmed before we buy from the retailer."],
 ];
 
-function TrustRow({ items }: { items: string[][] }) {
+function TrustRow({ items }: { items: (string | React.ReactNode)[][] }) {
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
       {items.map(([icon, t, s]) => (
-        <div key={t} className="flex items-center gap-2 rounded-[14px] border border-slate-200 bg-white px-[9px] py-[11px] sm:gap-3 sm:px-4 sm:py-[15px]">
+        <div key={String(t)} className="flex items-center gap-2 rounded-[14px] border border-slate-200 bg-white px-[9px] py-[11px] sm:gap-3 sm:px-4 sm:py-[15px]">
           <span className="grid h-[35px] w-[35px] shrink-0 place-items-center rounded-[10px] bg-navy-50 text-[17px] text-navy-900">{icon}</span>
           <div>
             <strong className="block text-xs text-navy-900">{t}</strong>
@@ -110,13 +113,13 @@ export default function Home() {
         />
         {/* gentle aircraft crossing the sky */}
         <div aria-hidden="true" className="drift-x pointer-events-none absolute top-[14%] left-0 -z-10 text-2xl text-[#155eef]/40 dark:text-[#8eb5ff]/40">
-          ✈
+          <PlaneIcon width={28} height={28} />
         </div>
 
         <div className="container-x grid items-center gap-8 py-10 sm:py-14 lg:min-h-[560px] lg:grid-cols-[1.1fr_.9fr] lg:py-16">
           <div className="fade-up">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#e5edff] px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-[#155eef] uppercase dark:bg-[#1b2a4a] dark:text-[#8eb5ff]">
-              ✦ USA · UK → Kenya
+              USA · UK → Kenya
             </span>
             <h1 className="mt-[18px] mb-4 max-w-[640px] text-[40px] leading-[1.02] font-extrabold tracking-[-2px] text-navy-900 sm:text-[clamp(44px,5.6vw,66px)] sm:tracking-[-2.8px]">
               Shop the World.<br />
@@ -189,12 +192,14 @@ export default function Home() {
               key={c.id}
               onClick={() => setCat(c.id)}
               aria-pressed={cat === c.id}
-              className={`rounded-[15px] border px-1.5 py-[13px] text-center transition duration-150 hover:-translate-y-0.5 hover:border-brand sm:px-3 sm:py-[17px] ${
-                cat === c.id ? "-translate-y-0.5 border-brand bg-gold-100" : "border-slate-200 bg-white"
+              className={`group relative isolate h-[92px] overflow-hidden rounded-[15px] border-2 text-left transition duration-150 hover:-translate-y-0.5 sm:h-[110px] ${
+                cat === c.id ? "-translate-y-0.5 border-brand" : "border-transparent"
               }`}
             >
-              <span className="mb-[7px] block text-[25px]">{c.emoji}</span>
-              <strong className="text-xs text-navy-900">{c.label}</strong>
+              {/* eslint-disable-next-line @next/next/no-img-element -- Unsplash CDN resizes */}
+              <img src={repPhotoUrl(c.photo, 320)} alt="" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+              <span aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(16,24,40,0)_30%,rgba(16,24,40,.82))]" />
+              <strong className="absolute bottom-2 left-2.5 text-xs text-[#fff] sm:text-[13px]">{c.label}</strong>
             </button>
           ))}
         </div>
@@ -203,7 +208,7 @@ export default function Home() {
           <div className="flex flex-wrap gap-2">
             {(["All", "US", "UK"] as const).map((o) => (
               <button key={o} onClick={() => setOrigin(o)} aria-pressed={origin === o} className={`pill ${origin === o ? "pill-active" : ""}`}>
-                {o === "All" ? "All origins" : o === "US" ? "🇺🇸 United States" : "🇬🇧 United Kingdom"}
+                {o === "All" ? "All origins" : o === "US" ? "United States" : "United Kingdom"}
               </button>
             ))}
             <button onClick={() => setNewOnly((v) => !v)} aria-pressed={newOnly} className={`pill ${newOnly ? "pill-active" : ""}`}>
@@ -295,7 +300,7 @@ export default function Home() {
             return (
               <div key={m} className="rounded-[14px] border border-slate-200 bg-white p-5 text-sm">
                 <div className="flex items-center justify-between">
-                  <strong className="text-navy-900">{m === "air" ? "✈ Air freight" : "▰ Sea freight"}</strong>
+                  <strong className="flex items-center gap-1.5 text-navy-900">{m === "air" ? <><PlaneIcon width={16} height={16} /> Air freight</> : <><ShipIcon width={16} height={16} /> Sea freight</>}</strong>
                   <span className="rounded-full bg-navy-50 px-2.5 py-1 text-[11px] text-slate-500">
                     {m === "air"
                       ? `${Math.min(uk.airDaysMin, us.airDaysMin)}–${Math.max(uk.airDaysMax, us.airDaysMax)} days`

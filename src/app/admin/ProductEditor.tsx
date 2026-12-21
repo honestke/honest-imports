@@ -90,6 +90,13 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
               {["Brand New", "Open Box", "Refurbished", "Used"].map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
+          {(p.condition === "Refurbished" || p.condition === "Used") && (
+            <div>
+              <label className="label" htmlFor="pe-grade">Supplier grade (as the supplier states it)</label>
+              <input id="pe-grade" className="input" list="pe-grades" value={p.grade ?? ""} placeholder="e.g. Excellent" onChange={(e) => up("grade", e.target.value || undefined)} />
+              <datalist id="pe-grades">{["Excellent", "Very Good", "Good", "Fair", "Grade A", "Grade B", "Grade C"].map((g) => <option key={g} value={g} />)}</datalist>
+            </div>
+          )}
           <div>
             <label className="label" htmlFor="pe-avail">Availability</label>
             <select id="pe-avail" className="input" value={p.availability} onChange={(e) => up("availability", e.target.value as Availability)}>
