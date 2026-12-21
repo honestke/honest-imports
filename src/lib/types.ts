@@ -177,6 +177,21 @@ export interface PricingSettings {
   localDelivery: { small: number; medium: number; large: number };
   marginPct: number;
   marginMin: number;
+  /** Countries sold into. Kenya's rates and taxes are the fields above. */
+  markets?: import("./markets").MarketConfig[];
+  /** Extra import levies on the customs value (markets other than Kenya). */
+  levies?: import("./markets").Levy[];
+  /** Set only on a market view (see marketView): which market these figures are for. */
+  market?: {
+    code: string;
+    name: string;
+    currency: string;
+    locale: string;
+    roundTo: number;
+    hasRate: boolean;
+    pricingReady: boolean;
+    payments: import("./markets").PaymentProvider[];
+  };
 }
 
 /** How freight was charged, so the page can explain actual vs volumetric weight. */
@@ -217,6 +232,8 @@ export interface PriceBreakdown {
   vat: number;
   idf: number;
   rdl: number;
+  /** Market-specific levies other than Kenya's IDF and RDL. */
+  levies: { label: string; amount: number }[];
   taxes: number;
   clearance: number;
   handling: number;
@@ -320,6 +337,9 @@ export interface OrderLine {
 export interface Order {
   id: string;
   createdAt: string;
+  /** Country the order is for, and the currency its amounts are in. Older orders: Kenya, KES. */
+  market?: string;
+  currency?: string;
   customer: {
     name: string;
     phone: string;
@@ -328,6 +348,9 @@ export interface Order {
     county: string;
     town: string;
     deliveryMethod: string;
+    /** Delivery country (ISO code) and postcode. Older orders: Kenya. */
+    country?: string;
+    postcode?: string;
   };
   lines: OrderLine[];
   total: number;

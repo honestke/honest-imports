@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { ConditionBadge, Flag, SampleTag, VerificationBadge } from "@/components/Badges";
 import { ProductArt } from "@/components/ProductArt";
-import { defaultMethod, kes, money } from "@/lib/pricing";
+import { defaultMethod, money } from "@/lib/pricing";
 import { isVerifiedStatus } from "@/lib/retailers";
 import { CONDITION_FILTERS, matchesCondition } from "@/lib/types";
-import { useStore } from "@/lib/store";
+import { useStore, useMoney } from "@/lib/store";
 
 const LEVELS = [
   ["Official Manufacturer", "Bought directly from Apple, Samsung, Google and other brand stores."],
@@ -17,6 +17,7 @@ const LEVELS = [
 ];
 
 export default function PhonesPage() {
+  const kes = useMoney();
   const { products, source, price, addToCart, settings, ships, carrier, retailer } = useStore();
   const [brand, setBrand] = useState("");
   const [cond, setCond] = useState("");
@@ -99,7 +100,7 @@ export default function PhonesPage() {
                 <div>
                   <div className="text-xs text-slate-500">Supplier price</div>
                   <div className="font-semibold">{money(p.supplierPrice, p.currency)}</div>
-                  <div className="mt-2 text-xs text-slate-500">Final Kenya price ({carrier(m)}, est.)</div>
+                  <div className="mt-2 text-xs text-slate-500">Final delivered price ({carrier(m)}, est.)</div>
                   <div className="text-2xl font-extrabold text-navy-900">{air ? kes(air.total) : "Price on request"}</div>
                   <div className="text-xs text-slate-500">{air ? `${air.daysMin}–${air.daysMax} days` : "Shipping rates not set yet"}</div>
                 </div>

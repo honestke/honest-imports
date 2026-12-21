@@ -1,7 +1,7 @@
 "use client";
 
-import { arrivalWindow, kes } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { arrivalWindow } from "@/lib/pricing";
+import { useStore, useMoney } from "@/lib/store";
 
 export function useCartTotals() {
   const { cart, product, price, ships } = useStore();
@@ -32,6 +32,7 @@ export function useCartTotals() {
 }
 
 export function Summary({ t }: { t: ReturnType<typeof useCartTotals> }) {
+  const kes = useMoney();
   const { now } = useStore();
   return (
     <dl className="space-y-2 text-sm">

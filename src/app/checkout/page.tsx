@@ -7,13 +7,14 @@ import { Summary, useCartTotals } from "@/components/CartTotals";
 import { ConditionBadge } from "@/components/Badges";
 import { RetailerStatusChip, ReturnLine, checkReturn } from "@/components/Trust";
 import { KENYA_COUNTIES } from "@/data/counties";
-import { kes } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+
+import { useStore, useMoney } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
 type Pay = { state: "idle" | "sending" | "sent" | "manual" | "error"; msg?: string };
 
 export default function CheckoutPage() {
+  const kes = useMoney();
   const store = useStore();
   const t = useCartTotals();
   const a = store.account;
@@ -74,6 +75,7 @@ export default function CheckoutPage() {
           customer: form,
           items: t.lines.map((l) => ({ productId: l.p.id, qty: l.item.qty, method: l.method })),
           acceptedReturnTerms: termsOk,
+          market: store.view.market?.code,
         }),
       });
       const j = await res.json();
@@ -142,6 +144,26 @@ export default function CheckoutPage() {
           <div className="mt-6 flex justify-center gap-3">
             <Link href={`/track?order=${placed.id}`} className="btn-primary">Track this order</Link>
             <Link href="/shop" className="btn-outline">Continue shopping</Link>
+          </div>
+        </div>
+      </div>
+    );
+
+  // Checkout opens per market once a payment method exists there.
+  const mk = store.view.market!;
+  if (!mk.payments.length)
+    return (
+      <div className="container-x max-w-2xl py-16">
+        <div className="card p-8">
+          <h1 className="text-2xl font-extrabold text-navy-900">Checkout for {mk.name} isn&apos;t open yet</h1>
+          <p className="mt-2 text-slate-600">
+            You can browse prices in {mk.currency}, but we can&apos;t take payment for delivery to {mk.name} yet
+            {mk.pricingReady ? "." : ", and our delivery rates and import taxes for it aren't confirmed."} Send us the
+            items you want and we&apos;ll reply with a full quote.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/request" className="btn-primary">Ask for a quote</Link>
+            <Link href="/cart" className="btn-outline">Back to bag</Link>
           </div>
         </div>
       </div>

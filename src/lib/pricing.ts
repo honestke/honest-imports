@@ -7,6 +7,7 @@ import type {
   Product,
   ShippingMethod,
 } from "./types";
+import { fmtMoney } from "./markets";
 
 /**
  * Starting values only. Every figure is a placeholder to be confirmed by the
@@ -113,7 +114,7 @@ export function freightCost(
       cost: Math.max(r.airMinCharge, billedKg * r.airPerKg),
       label: basis.minChargeApplied
         ? `Minimum DHL Express charge (billed weight ${billedKg.toFixed(1)} kg)`
-        : `${billedKg.toFixed(1)} kg billed × ${kes(r.airPerKg)}/kg`,
+        : `${billedKg.toFixed(1)} kg billed × ${fmtMoney(r.airPerKg, s)}/kg`,
       basis,
       daysMin: r.airDaysMin,
       daysMax: r.airDaysMax,
@@ -124,7 +125,7 @@ export function freightCost(
     label:
       cbm === r.seaMinCbm
         ? `Minimum ${r.seaMinCbm} CBM shared container space`
-        : `${cbm.toFixed(3)} CBM × ${kes(r.seaPerCbm)}/CBM`,
+        : `${cbm.toFixed(3)} CBM × ${fmtMoney(r.seaPerCbm, s)}/CBM`,
     basis,
     daysMin: r.seaDaysMin,
     daysMax: r.seaDaysMax,
@@ -157,13 +158,15 @@ export function priceProduct(
   const vat = R((customsValue + importDuty + excise) * (s.vatPct / 100));
   const idf = R(customsValue * (s.idfPct / 100));
   const rdl = R(customsValue * (s.rdlPct / 100));
-  const taxes = importDuty + excise + vat + idf + rdl;
+  const levies = (s.levies ?? []).map((l) => ({ label: l.label, amount: R(customsValue * (l.pct / 100)) }));
+  const taxes = importDuty + excise + vat + idf + rdl + levies.reduce((a, l) => a + l.amount, 0);
   const clearance = R(s.clearanceFee);
   const handling = R(s.handlingFee);
   const localDelivery = R(s.localDelivery[sizeTier(p)]);
   const margin = R(Math.max(s.marginMin, (supplierKes + freight) * (s.marginPct / 100)));
   const subtotal = customsValue + taxes + clearance + handling + localDelivery + margin;
-  const total = Math.ceil(subtotal / 50) * 50;
+  const step = s.market?.roundTo ?? 50;
+  const total = Math.ceil(subtotal / step) * step;
   return {
     method,
     supplierKes,
@@ -178,6 +181,7 @@ export function priceProduct(
     vat,
     idf,
     rdl,
+    levies,
     taxes,
     clearance,
     handling,

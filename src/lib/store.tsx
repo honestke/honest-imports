@@ -14,6 +14,7 @@ import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
 import { SEED_RETAILERS } from "@/data/retailers";
 import { retailerFor, toPublic, type PublicRetailer } from "./retailers";
 import { DEFAULT_SETTINGS, priceProduct, ships, carrierName } from "./pricing";
+import { HOME_MARKET, fmtMoney, marketView, shownMarkets, type LiveFx } from "./markets";
 import type {
   Account,
   CartItem,
@@ -51,6 +52,10 @@ interface State {
   account: Account | null;
   customers: Account[];
   source: SourceFilter;
+  /** Country the customer is shopping for (ISO code). */
+  market: string;
+  /** Latest live exchange rates from the server, if the feed was reachable. */
+  fx: LiveFx | null;
 }
 
 const initial: State = {
@@ -67,6 +72,8 @@ const initial: State = {
   account: null,
   customers: [],
   source: "ALL",
+  market: HOME_MARKET,
+  fx: null,
 };
 
 const KEY = "honest-imports:v1";
@@ -98,6 +105,11 @@ interface Ctx extends State {
   price: (p: Product, m: ShippingMethod) => ReturnType<typeof priceProduct>;
   /** Product fits the method and that carrier's rates are confirmed. */
   ships: (p: Product, m: ShippingMethod) => boolean;
+  /** Pricing settings for the customer's market (currency, rates, taxes). Admin edits `settings`. */
+  view: PricingSettings;
+  /** Amount formatted in the customer's market currency. */
+  fmt: (n: number) => string;
+  setMarket: (code: string) => void;
   /** Carrier name for a method, e.g. "DHL Express" or "Maersk". */
   carrier: (m: ShippingMethod) => string;
   /** The network record behind a product's listed retailer, if there is one. */
@@ -122,7 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const r = await fetch("/api/catalog", { cache: "no-store" });
       const j = await r.json();
       if (!j.ok) return;
-      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings }, retailers: j.retailers ?? s.retailers }));
+      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings }, retailers: j.retailers ?? s.retailers, fx: j.fx ?? s.fx }));
       setCatalogSource("server");
     } catch {
       /* offline: keep the cached copy */
@@ -167,6 +179,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
+  // A market the owner has since switched off falls back to Kenya.
+  const view = useMemo(() => {
+    const code = shownMarkets(state.settings).some((m) => m.code === state.market) ? state.market : HOME_MARKET;
+    return marketView(state.settings, code, state.fx);
+  }, [state.settings, state.market, state.fx]);
+
   const value = useMemo<Ctx>(() => {
     const byId = new Map(state.products.map((p) => [p.id, p]));
     return {
@@ -194,16 +212,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeFromCart: (id) => set("cart", (c) => c.filter((i) => i.productId !== id)),
       toggleWishlist: (id) =>
         set("wishlist", (w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id])),
-      price: (p, m) => priceProduct(state.settings, p, m),
-      ships: (p, m) => ships(state.settings, p, m),
-      carrier: (m) => carrierName(state.settings, m),
+      price: (p, m) => priceProduct(view, p, m),
+      ships: (p, m) => view.market!.hasRate && ships(view, p, m),
+      carrier: (m) => carrierName(view, m),
+      view,
+      fmt: (n) => fmtMoney(n, view),
+      setMarket: (code) => set("market", code),
       retailer: (p) => retailerFor(state.retailers, p),
       resetDemo: () => {
         localStorage.removeItem(KEY);
         setState(initial);
       },
     };
-  }, [state, hydrated, catalogSource, reloadCatalog, now, set, toast, notify]);
+  }, [state, view, hydrated, catalogSource, reloadCatalog, now, set, toast, notify]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
@@ -219,3 +240,6 @@ export const newId = (prefix: string) =>
     .toString(36)
     .toUpperCase()
     .padStart(2, "0")}`;
+
+/** Formats an amount in the customer's market currency. */
+export const useMoney = () => useStore().fmt;

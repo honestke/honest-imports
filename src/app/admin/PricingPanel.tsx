@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CostBreakdown } from "@/components/Shipping";
 import { DEFAULT_SETTINGS, SEA_CARRIERS, carrierName, priceProduct, ratesSet } from "@/lib/pricing";
+import { HOME_MARKET, marketFor } from "@/lib/markets";
 import { useStore } from "@/lib/store";
 import type { Country, CustomsClass, FreightRates, PricingSettings, SeaCarrier, ShippingMethod } from "@/lib/types";
 
@@ -57,6 +58,11 @@ export function PricingPanel() {
       <div className="space-y-6">
         <section className="card p-5">
           <h3 className="font-bold text-navy-900">Exchange rates</h3>
+          <p className="mt-1 text-[13px] text-slate-600">
+            {marketFor(s, HOME_MARKET).fxMode === "live"
+              ? "Kenya currently follows the live market rate (set in the Markets tab). The rates below are used only if you switch Kenya to your own rates, or if the live feed is down."
+              : "Kenya uses the rates below (set in the Markets tab)."}
+          </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <Num label="1 USD" suffix="KSh" value={s.usdToKes} onChange={(v) => up({ usdToKes: v, fxUpdatedAt: new Date().toISOString(), fxSource: "Entered by staff" })} />
             <Num label="1 GBP" suffix="KSh" value={s.gbpToKes} onChange={(v) => up({ gbpToKes: v, fxUpdatedAt: new Date().toISOString(), fxSource: "Entered by staff" })} />

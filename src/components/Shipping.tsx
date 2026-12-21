@@ -1,7 +1,7 @@
 "use client";
 
-import { kes } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+
+import { useStore, useMoney } from "@/lib/store";
 import type { PriceBreakdown, ShippingMethod } from "@/lib/types";
 import { PlaneIcon, ShipIcon } from "./Icons";
 
@@ -24,6 +24,7 @@ export function ShippingToggle({
   /** Methods the item fits but whose carrier rates are not set yet. */
   pending?: Partial<Record<ShippingMethod, boolean>>;
 }) {
+  const kes = useMoney();
   const { carrier } = useStore();
   const opt = (m: ShippingMethod, b: PriceBreakdown | null) => {
     const Icon = m === "air" ? PlaneIcon : ShipIcon;
@@ -88,22 +89,24 @@ function MethodLabel({ m }: { m: ShippingMethod }) {
   );
 }
 
-type Row = { k: string; get: (b: PriceBreakdown) => number; hint?: (b: PriceBreakdown) => string; group?: string };
+/** optional rows are hidden when they are zero in every column (taxes a market doesn't have). */
+type Row = { k: string; get: (b: PriceBreakdown) => number; hint?: (b: PriceBreakdown) => string; group?: string; optional?: boolean };
 
 const ROWS: Row[] = [
-  { k: "Product price in KSh", get: (b) => b.supplierKes, group: "Product" },
+  { k: "Product price (converted)", get: (b) => b.supplierKes, group: "Product" },
   { k: "International freight", get: (b) => b.freight, hint: (b) => b.chargeableLabel, group: "Shipping" },
   { k: "Cargo insurance", get: (b) => b.insurance },
-  { k: "Import duty", get: (b) => b.importDuty, group: "Kenyan taxes (estimated)" },
+  { k: "Import duty", get: (b) => b.importDuty, group: "Import taxes (estimated)" },
   { k: "Excise duty", get: (b) => b.excise },
   { k: "VAT", get: (b) => b.vat },
-  { k: "Import Declaration Fee (IDF)", get: (b) => b.idf },
-  { k: "Railway Development Levy", get: (b) => b.rdl },
+  { k: "Import Declaration Fee (IDF)", get: (b) => b.idf, optional: true },
+  { k: "Railway Development Levy", get: (b) => b.rdl, optional: true },
+  { k: "Other import levies", get: (b) => (b.levies ?? []).reduce((a, l) => a + l.amount, 0), hint: (b) => (b.levies ?? []).map((l) => l.label).join(", "), optional: true },
   { k: "Customs clearance", get: (b) => b.clearance, group: "Clearance & delivery" },
   { k: "Handling", get: (b) => b.handling },
   { k: "Local delivery", get: (b) => b.localDelivery },
   { k: "HONEST IMPORTS service fee", get: (b) => b.margin },
-  { k: "Rounded up to nearest KSh 50", get: (b) => b.rounding, group: "" },
+  { k: "Rounded up", get: (b) => b.rounding, group: "" },
 ];
 
 /**
@@ -125,6 +128,7 @@ export function CostBreakdown({
   onSelect?: (m: ShippingMethod) => void;
   qty?: number;
 }) {
+  const kes = useMoney();
   const cols = (b ? [b] : [air, sea].filter(Boolean)) as PriceBreakdown[];
   const sel = selected ?? cols[0]?.method;
   const two = cols.length > 1;
@@ -157,7 +161,7 @@ export function CostBreakdown({
           </tr>
         </thead>
         <tbody>
-          {ROWS.map((r) => (
+          {ROWS.filter((r) => !r.optional || cols.some((c) => r.get(c) !== 0)).map((r) => (
             <BreakdownRow key={r.k} r={r} cols={cols} cell={cell} />
           ))}
           <tr className="border-t-2 border-slate-300 text-[15px] font-extrabold text-navy-900">
@@ -190,6 +194,7 @@ export function CostBreakdown({
 }
 
 function BreakdownRow({ r, cols, cell }: { r: Row; cols: PriceBreakdown[]; cell: (m: ShippingMethod) => string }) {
+  const kes = useMoney();
   // hide rows that are zero in every column (e.g. excise on laptops)
   if (cols.every((c) => r.get(c) === 0)) return null;
   return (
@@ -231,6 +236,7 @@ export function WeightExplainer({
   showAir: boolean;
   showSea: boolean;
 }) {
+  const kes = useMoney();
   const { carrier } = useStore();
   const w = b.basis;
   const volCm3 = dimsCm[0] * dimsCm[1] * dimsCm[2];

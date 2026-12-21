@@ -11,12 +11,13 @@ import { ProductCard } from "@/components/ProductCard";
 import { ProductGallery } from "@/components/ProductGallery";
 import { CostBreakdown, ShippingToggle, WeightExplainer } from "@/components/Shipping";
 import { compatibility, countryName, fmtDate, specGroups, warrantyNote } from "@/lib/listing";
-import { arrivalWindow, defaultMethod, kes, money } from "@/lib/pricing";
+import { arrivalWindow, defaultMethod, money } from "@/lib/pricing";
 import { sendTicket } from "@/lib/inbox";
-import { useStore } from "@/lib/store";
+import { useStore, useMoney } from "@/lib/store";
 import type { PriceBreakdown, Product, ShippingMethod } from "@/lib/types";
 
 export function ProductView({ id }: { id: string }) {
+  const kes = useMoney();
   const store = useStore();
   const router = useRouter();
   const p = store.product(id);
@@ -33,7 +34,7 @@ export function ProductView({ id }: { id: string }) {
       </div>
     );
   }
-  const s = store.settings;
+  const s = store.view;
   const air = store.ships(p, "air") ? store.price(p, "air") : null;
   const sea = store.ships(p, "sea") ? store.price(p, "sea") : null;
   const waiting = { air: p.airEligible && !air, sea: p.seaEligible && !sea };
@@ -98,12 +99,12 @@ export function ProductView({ id }: { id: string }) {
                 <div className="text-lg font-bold text-navy-900">{money(p.supplierPrice, p.currency)}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">In Kenyan shillings</div>
+                <div className="text-xs text-slate-500">In {s.market?.currency === "KES" ? "Kenyan shillings" : s.market?.currency}</div>
                 <div className="text-lg font-bold text-navy-900">{kes(base.supplierKes)}</div>
               </div>
             </div>
             <p className="mt-3 border-t border-slate-200 pt-3 text-[12px] text-slate-600">
-              Exchange rate used: <b>1 {p.currency} = KSh {base.fxRate.toFixed(2)}</b>
+              Exchange rate used: <b>1 {p.currency} = {s.market?.currency === "KES" ? "KSh" : s.market?.currency} {base.fxRate.toFixed(2)}</b>
               <span className="text-slate-500">
                 {" "}
                 (rate {marketRate.toFixed(2)} + {s.fxBufferPct}% currency buffer)
@@ -364,6 +365,7 @@ function ListingStatus({ p, r }: { p: Product; r: PublicRetailer | undefined }) 
 }
 
 function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
+  const kes = useMoney();
   const store = useStore();
   if (!store.hydrated) return null;
   const w = store.priceWatches.find((x) => x.productId === p.id);
@@ -407,13 +409,14 @@ function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
 }
 
 function DeliveryJourney({ b }: { b: PriceBreakdown }) {
-  const { carrier } = useStore();
+  const { carrier, view } = useStore();
+  const mk = view.market!;
   const steps = [
-    ["Order & payment", "You confirm the final total and pay by M-Pesa."],
+    ["Order & payment", mk.payments.includes("mpesa") ? "You confirm the final total and pay by M-Pesa." : "You confirm the final total before paying."],
     ["We buy it", "We buy from the retailer and it ships to our warehouse."],
     ["Warehouse check", "We check and repack the item."],
-    [b.method === "air" ? "DHL Express flight to Kenya" : `${carrier(b.method)} sea shipment`, `${b.daysMin}–${b.daysMax} days door to door in total.`],
-    ["Customs clearance", "We clear it with KRA and pay the duties shown."],
+    [b.method === "air" ? `DHL Express flight to ${mk.name}` : `${carrier(b.method)} sea shipment`, `${b.daysMin}–${b.daysMax} days door to door in total.`],
+    ["Customs clearance", mk.code === "KE" ? "We clear it with KRA and pay the duties shown." : "We clear it through customs and pay the duties shown."],
     ["Delivered", "Delivered to you or ready for pickup, tracked at every stage."],
   ];
   return (
@@ -505,6 +508,7 @@ function Enquiry({ p }: { p: Product }) {
 }
 
 function Compare({ p, others }: { p: Product; others: Product[] }) {
+  const kes = useMoney();
   const store = useStore();
   const all = [p, ...others];
   const cheapest = (x: Product) =>
@@ -566,6 +570,7 @@ function Compare({ p, others }: { p: Product; others: Product[] }) {
 
 /** The same model from other retailers and in other conditions, side by side. */
 function BuyingOptions({ p }: { p: Product }) {
+  const kes = useMoney();
   const store = useStore();
   const key = (x: Product) => (x.modelGroup || `${x.brand} ${x.name}`).trim().toLowerCase();
   const options = store.products.filter((x) => key(x) === key(p) && !x.tags.includes("customer-import"));

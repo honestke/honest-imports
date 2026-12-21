@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { shownMarkets } from "@/lib/markets";
 import { useStore } from "@/lib/store";
 import { CloseIcon, HeartIcon, MenuIcon, UserIcon } from "./Icons";
 import { Logo } from "./Logo";
@@ -72,8 +73,28 @@ function ThemeButton() {
   );
 }
 
+/** Country the customer shops for. Shown only when the owner offers more than one market. */
+function MarketPicker() {
+  const { settings, view, setMarket } = useStore();
+  const markets = shownMarkets(settings);
+  if (markets.length < 2) return null;
+  return (
+    <label className="flex h-[42px] items-center rounded-[11px] border border-slate-200 bg-white px-2 text-xs font-semibold text-navy-900">
+      <span className="sr-only">Deliver to</span>
+      <span aria-hidden="true" className="mr-1 hidden text-slate-500 sm:inline">To</span>
+      <select className="bg-transparent outline-none" value={view.market?.code} onChange={(e) => setMarket(e.target.value)} aria-label="Deliver to country">
+        {markets.map((m) => (
+          <option key={m.code} value={m.code}>
+            {m.name} · {m.currency}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Header() {
-  const { cart, wishlist, hydrated } = useStore();
+  const { cart, wishlist, hydrated, view } = useStore();
   const [open, setOpen] = useState(false);
   const count = hydrated ? cart.reduce((n, i) => n + i.qty, 0) : 0;
   const iconBtn =
@@ -82,8 +103,8 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40">
       <div className="bg-[#101828] px-3 py-2 text-center text-[10px] tracking-[0.2px] text-[#fff] sm:text-xs">
-        Global shopping made simpler. <strong className="text-[#a9c7ff]">US &amp; UK to Kenya</strong> · Transparent
-        landed pricing · M-Pesa checkout
+        Global shopping made simpler. <strong className="text-[#a9c7ff]">US &amp; UK to {view.market?.name}</strong> · Transparent
+        landed pricing{view.market?.payments.includes("mpesa") ? " · M-Pesa checkout" : ""}
       </div>
       <div className="border-b border-slate-200 bg-white">
         <div className="container-x">
@@ -98,6 +119,7 @@ export function Header() {
               <SearchBox />
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2.5">
+              <MarketPicker />
               <ThemeButton />
               <Link href="/account" className={iconBtn} aria-label="Account">
                 <UserIcon width={18} height={18} />

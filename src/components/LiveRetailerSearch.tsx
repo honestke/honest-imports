@@ -3,8 +3,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { kes, money } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { money } from "@/lib/pricing";
+import { useStore, useMoney } from "@/lib/store";
 
 interface Offer {
   supplierId: string;
@@ -40,7 +40,8 @@ const STOCK = { in_stock: "In stock", limited: "Limited stock", out_of_stock: "O
  * retailer's own photos and the time it was fetched.
  */
 export function LiveRetailerSearch({ q }: { q: string }) {
-  const { settings } = useStore();
+  const kes = useMoney();
+  const { view: settings } = useStore();
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [cond, setCond] = useState("");

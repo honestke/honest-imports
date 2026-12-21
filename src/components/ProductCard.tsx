@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { defaultMethod, kes, money } from "@/lib/pricing";
+import { defaultMethod, money } from "@/lib/pricing";
 import { isVerifiedStatus } from "@/lib/retailers";
-import { useStore } from "@/lib/store";
+import { useStore, useMoney } from "@/lib/store";
 import type { Condition, Product } from "@/lib/types";
 import { HeartIcon, PlaneIcon, ShipIcon } from "./Icons";
 import { ProductArt } from "./ProductArt";
@@ -18,6 +18,7 @@ const COND: Record<Condition, string> = {
 };
 
 export function ProductCard({ p }: { p: Product }) {
+  const kes = useMoney();
   const { price, ships, carrier, settings, addToCart, toggleWishlist, wishlist, hydrated, retailer } = useStore();
   const rt = retailer(p);
   const air = ships(p, "air") ? price(p, "air") : null;

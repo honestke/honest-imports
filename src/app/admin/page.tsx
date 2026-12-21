@@ -10,12 +10,13 @@ import { isPaid } from "@/lib/settlement";
 import { AdminProvider, useAdmin } from "./AdminContext";
 import { BuyingQueue } from "./BuyingQueue";
 import { Integrations } from "./Integrations";
+import { MarketsPanel } from "./MarketsPanel";
 import { PricingPanel } from "./PricingPanel";
 import { ProductEditor, blankProduct } from "./ProductEditor";
 import { RetailerNetwork } from "./RetailerNetwork";
 import { Cases } from "./Cases";
 
-const TABS = ["Overview", "Products", "Pricing", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+const TABS = ["Overview", "Products", "Pricing", "Markets", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
 
 const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
@@ -446,6 +447,7 @@ export default function AdminPage() {
             {tab === "Overview" && <Overview />}
             {tab === "Products" && <Products />}
             {tab === "Pricing" && <PricingPanel />}
+            {tab === "Markets" && <MarketsPanel />}
             {tab === "Orders" && <Orders />}
             {tab === "Buying queue" && <BuyingQueue />}
             {tab === "Verified Retailer Network" && <RetailerNetwork />}

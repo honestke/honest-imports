@@ -4,11 +4,12 @@ import Link from "next/link";
 import { ProductArt } from "@/components/ProductArt";
 import { TrashIcon } from "@/components/Icons";
 import { ShippingToggle } from "@/components/Shipping";
-import { arrivalWindow, kes } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { arrivalWindow } from "@/lib/pricing";
+import { useStore, useMoney } from "@/lib/store";
 import { Summary, useCartTotals } from "@/components/CartTotals";
 
 export default function CartPage() {
+  const kes = useMoney();
   const { hydrated, updateCart, removeFromCart, now } = useStore();
   const t = useCartTotals();
 

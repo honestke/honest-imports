@@ -1,10 +1,12 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { carrierName, priceProduct, ships } from "@/lib/pricing";
+import { HOME_MARKET, marketView } from "@/lib/markets";
 import { BLOCKED_STATUSES, retailerFor, returnSummary, toPublic } from "@/lib/retailers";
 import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
 import { audit, db, ensureDb, getProductsById, getRetailers, getSettings } from "./db";
+import { getLiveFx } from "./fx";
 import { getPlugin, isEnabled } from "./suppliers/registry";
 
 export class OrderError extends Error {
@@ -30,6 +32,8 @@ export interface NewOrderInput {
   customer: Order["customer"];
   /** Customer ticked that they read each item's return terms. */
   acceptedReturnTerms?: boolean;
+  /** Market (country code) the customer is buying for. Defaults to Kenya. */
+  market?: string;
 }
 
 type Recheck = { productId: string; name: string; status: "changed" | "gone"; from?: number; to?: number; currency: string };
@@ -66,6 +70,13 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     if (prior[0]) return prior[0].data;
   }
 
+  // Market: prices, taxes and payment options are those of the customer's country.
+  const settings = marketView(await getSettings(), str(input.market, 2).toUpperCase() || HOME_MARKET, await getLiveFx());
+  const mk = settings.market!;
+  if (!mk.payments.length)
+    throw new OrderError(`Checkout for ${mk.name} isn't open yet: no payment method is available there. Ask us for a quote instead.`, 409);
+  if (!mk.hasRate) throw new OrderError("Exchange rates are unavailable right now. Please try again shortly.", 503);
+
   // validate customer
   const c = input.customer ?? ({} as Order["customer"]);
   const customer: Order["customer"] = {
@@ -76,6 +87,8 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     county: str(c.county, 60),
     town: str(c.town, 80),
     deliveryMethod: str(c.deliveryMethod, 60),
+    country: mk.code,
+    postcode: str(c.postcode, 20) || undefined,
   };
   if (!customer.name || !customer.address || !customer.town || !customer.county) throw new OrderError("Please complete your name and delivery address.");
   if (!normalisePhone(customer.phone)) throw new OrderError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
@@ -86,7 +99,6 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
   const items = (input.items ?? []).slice(0, 30).filter((i) => i && typeof i.productId === "string");
   if (!items.length) throw new OrderError("Your bag is empty.");
   const products = await getProductsById(items.map((i) => i.productId));
-  const settings = await getSettings();
   const now = Date.now();
   const network = (await getRetailers()).map((r) => toPublic(r, now));
 
@@ -123,6 +135,8 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
   const order: Order = {
     id: newOrderId(),
     createdAt: at,
+    market: mk.code,
+    currency: mk.currency,
     customer,
     lines: priced.map((l) => ({
       productId: l.p.id,

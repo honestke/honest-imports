@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LinkIcon } from "@/components/Icons";
 import { CostBreakdown, ShippingToggle } from "@/components/Shipping";
-import { priceProduct, ships } from "@/lib/pricing";
 import { newId, useStore } from "@/lib/store";
 import { STORES, identifyStore, type StoreDef } from "@/lib/stores";
 import type { Condition, CustomsClass, Product, ShippingMethod } from "@/lib/types";
@@ -128,8 +127,8 @@ export default function ImportPage() {
     };
   }, [complete, st, d, res, url]);
 
-  const air = draft && ships(store.settings, draft, "air") ? priceProduct(store.settings, draft, "air") : null;
-  const sea = draft && ships(store.settings, draft, "sea") ? priceProduct(store.settings, draft, "sea") : null;
+  const air = draft && store.ships(draft, "air") ? store.price(draft, "air") : null;
+  const sea = draft && store.ships(draft, "sea") ? store.price(draft, "sea") : null;
   const b = method === "air" && air ? air : sea;
 
   function addToCart() {
@@ -173,7 +172,7 @@ export default function ImportPage() {
         <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-navy-900 sm:text-4xl">Import Anything</h1>
         <p className="mt-2 text-slate-600">
           Paste a product link from a supported US or UK store. We identify the store, read the
-          details the page publishes, and estimate the full landed cost in KSh with air and sea options.
+          details the page publishes, and estimate the full landed cost in your currency with air and sea options.
         </p>
       </div>
 
@@ -246,7 +245,7 @@ export default function ImportPage() {
                 <div className="sm:col-span-2">
                   <label className="label" htmlFor="d-class">Likely customs classification</label>
                   <select id="d-class" className="input" value={d.customsClass} onChange={(e) => setD((x) => ({ ...x, customsClass: e.target.value as CustomsClass }))}>
-                    {Object.entries(store.settings.customs).map(([k, v]) => <option key={k} value={k}>{v.label} (duty {v.importDuty}%)</option>)}
+                    {Object.entries(store.view.customs).map(([k, v]) => <option key={k} value={k}>{v.label} (duty {v.importDuty}%)</option>)}
                   </select>
                   <p className="mt-1 text-[11px] text-slate-500">Suggested automatically; our team confirms it before shipping.</p>
                 </div>

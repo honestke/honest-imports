@@ -9,8 +9,8 @@ import { PHOTOS } from "@/data/photos";
 import { REP_PHOTOS, repPhotoUrl } from "@/data/productPhotos";
 import { ProductGrid } from "@/components/ProductCard";
 import { RouteGlobe } from "@/components/RouteGlobe";
-import { kes, ratesSet } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
+import { ratesSet } from "@/lib/pricing";
+import { useStore, useMoney } from "@/lib/store";
 import { matchesCondition, type Product } from "@/lib/types";
 
 const CATS = [
@@ -63,8 +63,10 @@ function TrustRow({ items }: { items: (string | React.ReactNode)[][] }) {
 }
 
 export default function Home() {
+  const kes = useMoney();
   const router = useRouter();
-  const { products, price, settings, ships, carrier } = useStore();
+  const { products, price, view: settings, ships, carrier } = useStore();
+  const mk = settings.market!;
   const [cat, setCat] = useState("All");
   const [origin, setOrigin] = useState<"All" | "US" | "UK">("All");
   const [cond, setCond] = useState("");
@@ -119,12 +121,12 @@ export default function Home() {
         <div className="container-x grid items-center gap-8 py-10 sm:py-14 lg:min-h-[560px] lg:grid-cols-[1.1fr_.9fr] lg:py-16">
           <div className="fade-up">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#e5edff] px-[11px] py-[7px] text-[11px] font-extrabold tracking-[0.7px] text-[#155eef] uppercase dark:bg-[#1b2a4a] dark:text-[#8eb5ff]">
-              USA · UK → Kenya
+              USA · UK → {mk.name}
             </span>
             <h1 className="mt-[18px] mb-4 max-w-[640px] text-[40px] leading-[1.02] font-extrabold tracking-[-2px] text-navy-900 sm:text-[clamp(44px,5.6vw,66px)] sm:tracking-[-2.8px]">
               Shop the World.<br />
               <span className="bg-[linear-gradient(90deg,#155eef,#3b82f6_55%,#d99a12)] bg-clip-text text-transparent">
-                We Deliver to Kenya.
+                We Deliver to {mk.name}.
               </span>
             </h1>
             <p className="mb-7 max-w-[540px] text-base text-slate-600 sm:text-lg">
@@ -146,7 +148,7 @@ export default function Home() {
               </Link>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-              <span>Prices in Kenyan shillings</span>
+              <span>Prices in {mk.currency === "KES" ? "Kenyan shillings" : mk.currency}</span>
               <span aria-hidden="true">·</span>
               <span>Air or sea freight</span>
               <span aria-hidden="true">·</span>
@@ -178,7 +180,7 @@ export default function Home() {
           <div>
             <h2 className="h-section">Shop popular picks</h2>
             <p className="mt-1 text-[13px] text-slate-500">
-              Estimated landed prices in KSh, including freight, duties and delivery.
+              Estimated landed prices in {mk.currency === "KES" ? "KSh" : mk.currency}, including freight, duties and delivery.
             </p>
           </div>
           <Link href={shopHref} className="shrink-0 text-[13px] font-bold text-brand">
