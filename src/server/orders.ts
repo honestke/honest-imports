@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { carrierName, priceProduct, ships } from "@/lib/pricing";
-import { HOME_MARKET, marketView } from "@/lib/markets";
+import { HOME_MARKET, marketView, type PaymentProvider } from "@/lib/markets";
 import { hiddenReason } from "@/lib/catalog";
 import { addressProblems, intlPhone, kenyanMsisdn } from "@/lib/address";
 import { BLOCKED_STATUSES, retailerFor, returnSummary, toPublic } from "@/lib/retailers";
@@ -37,6 +37,8 @@ export interface NewOrderInput {
   acceptedReturnTerms?: boolean;
   /** Market (country code) the customer is buying for. Defaults to Kenya. */
   market?: string;
+  /** "mpesa" (default in Kenya) or "card". Must be offered in the market. */
+  paymentMethod?: string;
 }
 
 type Recheck = { productId: string; name: string; status: "changed" | "gone"; from?: number; to?: number; currency: string };
@@ -79,6 +81,9 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
   if (!mk.payments.length)
     throw new OrderError(`Checkout for ${mk.name} isn't open yet: no payment method is available there. Ask us for a quote instead.`, 409);
   if (!mk.hasRate) throw new OrderError("Exchange rates are unavailable right now. Please try again shortly.", 503);
+  const pm = (str(input.paymentMethod, 12) || mk.payments[0]) as PaymentProvider;
+  if (!mk.payments.includes(pm)) throw new OrderError(`That payment method isn't offered for ${mk.name}.`, 409);
+  if (pm === "card" && !process.env.PAYSTACK_SECRET_KEY?.trim()) throw new OrderError("Card payments aren't switched on yet. Please choose another payment method.", 409);
 
   // validate customer
   const c = input.customer ?? ({} as Order["customer"]);
@@ -150,6 +155,7 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
       qty: l.qty,
       method: l.method,
       unitEstimate: l.b.total,
+      fulfilment: "assisted",
       condition: l.p.condition,
       grade: l.p.grade,
       retailer: l.p.retailer,
@@ -159,7 +165,7 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     })),
     returnTermsAcceptedAt: at,
     total: split.totalKes,
-    payment: { method: "M-Pesa", status: "Awaiting payment" },
+    payment: { method: pm === "card" ? "Card" : "M-Pesa", status: "Awaiting payment" },
     split,
     procurement: buildProcurement(settle, at, (p) =>
       checked.has(p.id)

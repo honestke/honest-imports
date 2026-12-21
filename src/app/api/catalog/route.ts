@@ -11,7 +11,9 @@ export async function GET() {
   try {
     const [products, categories, settings, publicRetailers, fx, live] = await Promise.all([getProducts(), getCategories(), getSettings(), getPublicRetailers(Date.now()), getLiveFx(), liveDataByRetailer()]);
     const retailers = publicRetailers.map((r) => (live[r.id] ? { ...r, liveData: live[r.id] } : r));
-    return Response.json({ ok: true, products, categories, settings, retailers, fx }, { headers: { "Cache-Control": "no-store" } });
+    // Which payment providers have their keys set, so checkout only offers ones that can take money now. Never the keys themselves.
+    const paymentsReady = { mpesa: true, card: !!process.env.PAYSTACK_SECRET_KEY?.trim() };
+    return Response.json({ ok: true, products, categories, settings, retailers, fx, paymentsReady }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[catalog]", e);
     return Response.json({ ok: false, reason: "Catalogue unavailable." }, { status: 500 });

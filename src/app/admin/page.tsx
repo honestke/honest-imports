@@ -7,6 +7,7 @@ import { kes, money, trackingUrl } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
 import { isPaid } from "@/lib/settlement";
+import { FULFILMENT_MODELS } from "@/lib/fulfilment";
 import { DEFAULT_MAX_PRICE_AGE_DAYS, hasShippingDetails } from "@/lib/catalog";
 import { AdminProvider, useAdmin } from "./AdminContext";
 import { BuyingQueue } from "./BuyingQueue";
@@ -18,9 +19,13 @@ import { RetailerNetwork } from "./RetailerNetwork";
 import { Cases } from "./Cases";
 import { ImportFromRetailers, SyncRuns } from "./CatalogImport";
 import { LogisticsPanel, OrderQuotes } from "./LogisticsPanel";
+import { RevenuePanel } from "./RevenuePanel";
 
-const TABS = ["Overview", "Products", "Pricing", "Markets", "Logistics", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+const TABS = ["Overview", "Products", "Pricing", "Markets", "Logistics", "Orders", "Revenue", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
+
+/** An order amount in the order's own currency (older orders: KSh). */
+const om = (o: Order, n: number) => (!o.currency || o.currency === "KES" ? kes(n) : `${o.currency} ${Math.round(n).toLocaleString()}`);
 
 const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
 
@@ -224,21 +229,22 @@ function Orders() {
               <span>{o.customer.name} · {o.customer.phone}</span>
               <span className={`chip ${isPaid(o.payment.status) ? "bg-emerald-50 text-emerald-700" : o.cancelledAt ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800"}`}>{o.cancelledAt ? "Cancelled by customer" : isPaid(o.payment.status) ? "Paid" : o.payment.status}</span>
               <span className="text-slate-600">{ORDER_STAGES[s]}</span>
-              <span className="font-semibold">{kes(o.total)}</span>
+              <span className="font-semibold">{om(o, o.total)}</span>
             </button>
             {open === o.id && (
               <div className="mt-4 grid gap-5 border-t pt-4 text-sm md:grid-cols-2">
                 <div>
                   <h4 className="font-bold text-navy-900">Items</h4>
-                  <ul className="mt-1">{o.lines.map((l) => <li key={l.productId}>{l.qty} × {l.name} ({l.method}) — {kes(l.unitEstimate)} each</li>)}</ul>
+                  <ul className="mt-1">{o.lines.map((l) => <li key={l.productId}>{l.qty} × {l.name} ({l.method}) — {om(o, l.unitEstimate)} each <span className="text-xs text-slate-500">· {FULFILMENT_MODELS[l.fulfilment ?? "assisted"].label}</span></li>)}</ul>
+                  <p className="mt-1 text-xs text-slate-500">Payment: {o.payment.method}{o.currency && o.currency !== "KES" ? ` · ${o.currency}` : ""}</p>
                   {o.split && (
                     <>
                       <h4 className="mt-3 font-bold text-navy-900">Where the money goes</h4>
                       <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-4 text-xs">
-                        <dt>Retailer (item price{o.split.supplierForeign.map((f) => ` ${money(f.amount, f.currency)}`).join(" +")})</dt><dd className="text-right tabular-nums">{kes(o.split.supplierKes)}</dd>
-                        <dt>Freight, insurance, taxes, clearance, delivery</dt><dd className="text-right tabular-nums">{kes(o.split.passThroughKes)}</dd>
-                        <dt>HONEST IMPORTS (handling, service, rounding)</dt><dd className="text-right tabular-nums">{kes(o.split.businessKes)}</dd>
-                        <dt className="font-semibold">Total</dt><dd className="text-right font-semibold tabular-nums">{kes(o.split.totalKes)}</dd>
+                        <dt>Retailer (item price{o.split.supplierForeign.map((f) => ` ${money(f.amount, f.currency)}`).join(" +")})</dt><dd className="text-right tabular-nums">{om(o, o.split.supplierKes)}</dd>
+                        <dt>Freight, insurance, taxes, clearance, delivery</dt><dd className="text-right tabular-nums">{om(o, o.split.passThroughKes)}</dd>
+                        <dt>HONEST IMPORTS (handling, service, rounding)</dt><dd className="text-right tabular-nums">{om(o, o.split.businessKes)}</dd>
+                        <dt className="font-semibold">Total</dt><dd className="text-right font-semibold tabular-nums">{om(o, o.split.totalKes)}</dd>
                       </dl>
                     </>
                   )}
@@ -248,7 +254,7 @@ function Orders() {
                       <ul className="mt-1 space-y-0.5 text-xs">
                         {admin.payments.filter((pa) => pa.order_id === o.id).map((pa, i) => (
                           <li key={i} className={pa.status === "amount_mismatch" ? "font-semibold text-red-700" : pa.status === "paid" ? "text-emerald-700" : "text-slate-600"}>
-                            {pa.created_at.slice(0, 16).replace("T", " ")} · {pa.provider === "manual" ? "recorded by staff" : "M-Pesa prompt"} · {pa.status === "amount_mismatch" ? "WRONG AMOUNT, check statement" : pa.status} · {kes(pa.amount)}{pa.receipt && ` · ${pa.receipt}`}
+                            {pa.created_at.slice(0, 16).replace("T", " ")} · {pa.provider === "manual" ? "recorded by staff" : pa.provider === "paystack" ? "Card (Paystack)" : "M-Pesa prompt"} · {pa.status === "amount_mismatch" ? "WRONG AMOUNT, check statement" : pa.status} · {om(o, pa.amount)}{pa.receipt && ` · ${pa.receipt}`}
                           </li>
                         ))}
                       </ul>
@@ -276,7 +282,7 @@ function Orders() {
                     <form className="rounded-lg bg-emerald-50 p-3" onSubmit={async (e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")).toUpperCase(); try { await admin.orderAction(o.id, { action: "record_payment", receipt: ref }); store.notify("Payment recorded"); } catch (err) { store.notify((err as Error).message); } }}>
                       <label className="label" htmlFor={`ref-${o.id}`}>Record payment found on the M-Pesa statement</label>
                       <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required pattern="[A-Z0-9]{10}" title="10-character M-Pesa receipt, e.g. SLK4H7XQ2P" placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Record</button></div>
-                      <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({kes(o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
+                      <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({om(o, o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
                     </form>
                   )}
                   <OrderQuotes orderId={o.id} />
@@ -503,6 +509,7 @@ export default function AdminPage() {
             {tab === "Support" && <Support />}
             {tab === "Catalogue sync" && <Sync />}
             {tab === "Logistics" && <LogisticsPanel />}
+            {tab === "Revenue" && <RevenuePanel />}
           </AdminProvider>
         )}
       </div>

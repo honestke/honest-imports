@@ -32,6 +32,10 @@ export default function CheckoutPage() {
   const mkCode = store.view.market?.code ?? "KE";
   const isKE = mkCode === "KE";
   const af = addressFormat(mkCode);
+  // Only methods offered in this market whose keys are set on the server.
+  const methods = (store.view.market?.payments ?? []).filter((p) => store.paymentsReady[p]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const payMethod = chosen && methods.includes(chosen as never) ? chosen : methods[0];
   const [placed, setPlaced] = useState<Order | null>(null);
   const [pay, setPay] = useState<Pay>({ state: "idle" });
   const [error, setError] = useState("");
@@ -62,6 +66,18 @@ export default function CheckoutPage() {
     }
   }
 
+  async function startCard(order: Order) {
+    setPay({ state: "sending" });
+    try {
+      const res = await fetch("/api/payments/paystack/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: order.id }) });
+      const data = await res.json();
+      if (data.ok && /^https:\/\//.test(data.url)) window.location.href = data.url;
+      else setPay({ state: "error", msg: data.reason ?? "We couldn't start the card payment." });
+    } catch {
+      setPay({ state: "error", msg: "We couldn't reach the server." });
+    }
+  }
+
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
     const problems = addressProblems(mkCode, { ...form, county: isKE ? form.county || "Nairobi" : form.county });
@@ -82,6 +98,7 @@ export default function CheckoutPage() {
           items: t.lines.map((l) => ({ productId: l.p.id, qty: l.item.qty, method: l.method })),
           acceptedReturnTerms: termsOk,
           market: store.view.market?.code,
+          paymentMethod: payMethod,
         }),
       });
       const j = await res.json();
@@ -109,7 +126,8 @@ export default function CheckoutPage() {
       }
       setPlaced(order);
       window.scrollTo({ top: 0 });
-      void requestStk(order);
+      if (order.payment.method === "Card") void startCard(order);
+      else void requestStk(order);
     } catch {
       setError("We couldn't reach the server. Please check your connection and try again.");
     } finally {
@@ -126,6 +144,19 @@ export default function CheckoutPage() {
           <p className="mt-1 text-slate-600">
             Order number <b className="font-mono">{placed.id}</b> · Estimated total <b>{kes(placed.total)}</b>
           </p>
+          {placed.payment.method === "Card" ? (
+          <div className="mt-6 rounded-xl bg-navy-50 p-5 text-left text-sm">
+            <h2 className="font-bold text-navy-900">Pay by card</h2>
+            {pay.state === "sending" && <p className="mt-2">Taking you to Paystack&apos;s secure payment page…</p>}
+            {pay.state === "error" && (
+              <p className="mt-2 text-red-700">
+                {pay.msg}{" "}
+                <button className="font-semibold underline" onClick={() => startCard(placed)}>Try again</button>
+              </p>
+            )}
+            <p className="mt-3 text-xs text-slate-500">You type your card details on Paystack&apos;s page, not ours. We only buy your item after Paystack confirms the payment to us.</p>
+          </div>
+          ) : (
           <div className="mt-6 rounded-xl bg-navy-50 p-5 text-left text-sm">
             <h2 className="font-bold text-navy-900">Pay with M-Pesa</h2>
             {pay.state === "sending" && <p className="mt-2">Sending payment request to {placed.customer.phone}…</p>}
@@ -147,6 +178,7 @@ export default function CheckoutPage() {
               We only buy your item from the retailer after payment is confirmed.
             </p>
           </div>
+          )}
           <div className="mt-6 flex justify-center gap-3">
             <Link href={`/track?order=${placed.id}`} className="btn-primary">Track this order</Link>
             <Link href="/shop" className="btn-outline">Continue shopping</Link>
@@ -157,7 +189,7 @@ export default function CheckoutPage() {
 
   // Checkout opens per market once a payment method exists there.
   const mk = store.view.market!;
-  if (!mk.payments.length)
+  if (!methods.length)
     return (
       <div className="container-x max-w-2xl py-16">
         <div className="card p-8">
@@ -241,6 +273,17 @@ export default function CheckoutPage() {
             </div>
             <p className="text-xs text-slate-500 sm:col-span-2">Delivering to {store.view.market?.name}. Change the country at the top of the page.</p>
           </fieldset>
+          {methods.length > 1 && (
+            <fieldset className="card space-y-2 p-5 text-sm">
+              <legend className="px-1 font-bold text-navy-900">Payment method</legend>
+              {methods.map((m) => (
+                <label key={m} className="flex items-center gap-2">
+                  <input type="radio" name="pay" checked={payMethod === m} onChange={() => setChosen(m)} />
+                  {m === "mpesa" ? "M-Pesa (prompt on your phone)" : "Card (Visa, Mastercard and others, on Paystack's secure page)"}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <div className="card p-5">
             <h2 className="font-bold text-navy-900">Shipping preference</h2>
             <ul className="mt-3 space-y-1 text-sm">

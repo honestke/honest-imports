@@ -127,6 +127,19 @@ export function TrackView() {
               <div className="font-semibold">{order.cancelledAt ? "Order cancelled" : `${order.payment.method} · ${order.payment.status === "Confirmed" ? "Paid" : order.payment.status}`}</div>
             </div>
             {order.cancelledAt && <p className="rounded-lg bg-slate-100 p-2 text-xs">You cancelled this order on {new Date(order.cancelledAt).toLocaleDateString()}. Nothing was charged.</p>}
+            {!order.cancelledAt && !isPaid(order.payment.status) && order.payment.method === "Card" && (
+              <button
+                className="btn-primary w-full py-2 text-xs"
+                onClick={async () => {
+                  const r = await fetch("/api/payments/paystack/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orderId: order.id }) });
+                  const j = await r.json().catch(() => ({ ok: false, reason: "We couldn't reach the server." }));
+                  if (j.ok && /^https:\/\//.test(j.url)) window.location.href = j.url;
+                  else setError(j.reason);
+                }}
+              >
+                Pay by card
+              </button>
+            )}
             {!order.cancelledAt && !isPaid(order.payment.status) && usedPhone && (
               <button
                 className="text-xs font-semibold text-red-700 underline"

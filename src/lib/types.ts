@@ -335,6 +335,8 @@ export interface OrderLine {
   qty: number;
   method: ShippingMethod;
   unitEstimate: number;
+  /** How the item is bought from the retailer (see lib/fulfilment). Older orders: assisted. */
+  fulfilment?: import("./fulfilment").FulfilmentModel;
   /** Snapshot at purchase, so later edits cannot change what the customer was shown. */
   condition?: Condition;
   grade?: string;
@@ -365,7 +367,7 @@ export interface Order {
   lines: OrderLine[];
   total: number;
   payment: {
-    method: "M-Pesa";
+    method: "M-Pesa" | "Card";
     /** Only the server (M-Pesa callback) may move this to "Paid". */
     status: PaymentStatus;
     reference?: string;

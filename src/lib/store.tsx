@@ -15,7 +15,7 @@ import { SEED_RETAILERS } from "@/data/retailers";
 import { retailerFor, toPublic, type PublicRetailer } from "./retailers";
 import { DEFAULT_SETTINGS, priceProduct, ships, carrierName } from "./pricing";
 import { hiddenReason } from "./catalog";
-import { HOME_MARKET, fmtMoney, marketView, shownMarkets, type LiveFx } from "./markets";
+import { HOME_MARKET, fmtMoney, marketView, shownMarkets, type LiveFx, type PaymentProvider } from "./markets";
 import type {
   Account,
   CartItem,
@@ -59,6 +59,8 @@ interface State {
   market: string;
   /** Latest live exchange rates from the server, if the feed was reachable. */
   fx: LiveFx | null;
+  /** Payment providers whose keys are set on the server (never the keys). */
+  paymentsReady: Partial<Record<PaymentProvider, boolean>>;
 }
 
 const initial: State = {
@@ -78,6 +80,7 @@ const initial: State = {
   source: "ALL",
   market: HOME_MARKET,
   fx: null,
+  paymentsReady: { mpesa: true },
 };
 
 const KEY = "honest-imports:v1";
@@ -144,7 +147,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const r = await fetch("/api/catalog", { cache: "no-store" });
       const j = await r.json();
       if (!j.ok) return;
-      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings }, retailers: j.retailers ?? s.retailers, fx: j.fx ?? s.fx }));
+      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings }, retailers: j.retailers ?? s.retailers, fx: j.fx ?? s.fx, paymentsReady: j.paymentsReady ?? s.paymentsReady }));
       setCatalogSource("server");
     } catch {
       /* offline: keep the cached copy */

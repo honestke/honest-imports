@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { audit, db, ensureDb } from "@/server/db";
 import { applyPaid, mutateOrder, setPaymentStatus } from "@/server/orders";
+import { recordPaid } from "@/server/ledger";
 
 /**
  * Daraja posts the STK result here. This is the only automatic path that can
@@ -55,7 +56,8 @@ export async function POST(request: Request) {
   if (!updated.length) return ok(); // a concurrent duplicate got there first
 
   if (status === "paid") {
-    await mutateOrder(order_id, (o) => applyPaid(o, receipt!, "M-Pesa payment received"));
+    const paid = await mutateOrder(order_id, (o) => applyPaid(o, receipt!, "M-Pesa payment received"));
+    await recordPaid(paid, receipt!, "mpesa");
   } else if (status === "amount_mismatch") {
     // money arrived but not the expected amount: staff must review, never auto-confirm
     await mutateOrder(order_id, (o) => setPaymentStatus(o, "Payment pending"));

@@ -3,6 +3,7 @@ import { ORDER_STAGES, type Carrier, type Procurement, type ProcurementStatus } 
 import { requireAdmin } from "@/server/auth";
 import { audit, db } from "@/server/db";
 import { OrderError, applyPaid, mutateOrder } from "@/server/orders";
+import { recordPaid, recordRetailerPaid } from "@/server/ledger";
 
 const CARRIERS: Carrier[] = ["DHL Express", "DHL Global Forwarding", "Maersk"];
 
@@ -45,6 +46,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[
         order.customer.phone,
         receipt,
       ]);
+      await recordPaid(order, receipt, "mpesa (recorded by staff)");
     } else if (b.action === "add_event") {
       const stage = Number(b.stage);
       if (!Number.isInteger(stage) || stage < 0 || stage >= ORDER_STAGES.length) throw new OrderError("Unknown stage.");
@@ -70,6 +72,9 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[
         }
         return { ...o, procurement: o.procurement!.map((x, i) => (i === index ? next : x)) };
       });
+      const bought = order.procurement?.[index];
+      if (status === "Purchased from supplier" && bought?.paid && bought.supplierOrderRef)
+        await recordRetailerPaid(id, bought.supplierOrderRef, bought.paid.amount, bought.paid.currency, bought.retailer);
     } else if (b.action === "add_shipment") {
       const carrier = b.carrier as Carrier;
       if (!CARRIERS.includes(carrier)) throw new OrderError("Choose DHL Express, DHL Global Forwarding or Maersk.");

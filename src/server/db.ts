@@ -107,6 +107,17 @@ const SCHEMA = [
      id text PRIMARY KEY,
      data jsonb NOT NULL,
      updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS ledger_entries (
+     id bigserial PRIMARY KEY,
+     at timestamptz NOT NULL DEFAULT now(),
+     order_id text NOT NULL,
+     kind text NOT NULL,
+     amount numeric(14,2) NOT NULL,
+     currency text NOT NULL,
+     ref text NOT NULL DEFAULT '',
+     note text,
+     UNIQUE (order_id, kind, ref))`,
+  `CREATE INDEX IF NOT EXISTS ledger_at_idx ON ledger_entries (at DESC)`,
   `CREATE TABLE IF NOT EXISTS app_config (
      id text PRIMARY KEY,
      data jsonb NOT NULL,

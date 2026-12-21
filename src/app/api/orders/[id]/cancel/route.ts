@@ -3,6 +3,7 @@ import type { Procurement } from "@/lib/types";
 import { rateLimit } from "@/server/auth";
 import { audit, db } from "@/server/db";
 import { OrderError, getOrder, mutateOrder, publicView, samePhone } from "@/server/orders";
+import { closeOpenCardAttempts } from "@/server/paystack";
 
 /**
  * Customer cancels an unpaid order (order number + checkout phone).
@@ -18,6 +19,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/orders/[id]/can
   if (!order || !samePhone(order, String(phone).slice(0, 30)))
     return Response.json({ ok: false, reason: "No order matches that order number and phone number." }, { status: 404 });
   if (order.cancelledAt) return Response.json({ ok: true, order: publicView(order) });
+  if (!(await closeOpenCardAttempts(order.id)))
+    return Response.json({ ok: false, reason: "A card payment for this order was started in the last 30 minutes. Please wait, or finish paying, before cancelling." }, { status: 409 });
   const open = (await db().query(`SELECT 1 FROM payments WHERE order_id = $1 AND status IN ('pending', 'paid', 'amount_mismatch')`, [order.id])) as unknown[];
   if (isPaid(order.payment.status) || open.length)
     return Response.json({ ok: false, reason: "This order has a payment that is paid or still being processed, so it can't be cancelled here. Please contact us." }, { status: 409 });

@@ -154,11 +154,19 @@ Done:
 
 Still to do: translations (the site is English only).
 
-### Phase 6 — Payments and commissions (not started by design)
+### Phase 6 — Payments and commissions (in progress)
 - International payment methods per market (card provider, others), alongside M-Pesa for Kenya.
 - Direct retailer payment where an approved integration supports it, marked implemented only after a live test with a real authorised integration.
 - HONEST IMPORTS revenue (service fee / commission) recorded separately from retailer payments.
 - Architecture already prepared: each market lists its payment methods, orders record their market and currency, and the server refuses checkout in markets without a working payment method.
+
+Started 21 December 2026. Done in code:
+- Card payments through Paystack's hosted checkout (KES, NGN, GHS, ZAR, USD). Card details are typed on Paystack's page, never ours. An order becomes Paid only when this server verifies the transaction with Paystack and the amount and currency match exactly; the return page and the webhook (signature-checked) both trigger that server check, never decide on their own. Mismatched amounts go to staff review. A card payment that lands after the customer cancelled is flagged for refund.
+- Payment method per market: the owner ticks M-Pesa and/or Card in Admin → Markets; checkout offers only methods whose keys are set, and the server refuses any other. M-Pesa stays Kenya and KSh only.
+- Money ledger (Admin → Revenue): every confirmed payment is split into received, owed to retailers, pass-through costs and HONEST IMPORTS revenue; staff purchases record what was actually paid to the retailer; refunds made outside the site can be recorded. Entries are written once per payment, so repeated callbacks can't double-count. Earlier paid orders are added automatically.
+- Each order line records how it is bought. Only assisted purchase is available; affiliate checkout and direct ordering through retailer APIs are listed with what they need, and stay off.
+
+Waiting on the owner: a Paystack account (paystack.com, business verification), PAYSTACK_SECRET_KEY in the hosting environment variables, the webhook URL set in the Paystack dashboard, and ticking Card for the markets that should offer it. Card payments are not proven until a real test payment passes. Direct retailer payment stays unbuilt until a retailer approves an ordering API.
 
 ## 5. Honest limits
 - No retailer has been verified; that remains the owner's decision.

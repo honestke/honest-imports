@@ -229,7 +229,7 @@ function MarketEditor({ m, update }: { m: MarketConfig; update: (fn: (m: MarketC
         <div className="mt-1 space-y-1">
           {(Object.keys(PAYMENT_PROVIDERS) as PaymentProvider[]).map((id) => {
             const pp = PAYMENT_PROVIDERS[id];
-            const allowed = pp.built && (id !== "mpesa" || home);
+            const allowed = pp.built && (id !== "mpesa" || home) && (!pp.currencies || pp.currencies.includes(m.currency));
             return (
               <label key={id} className={`flex items-start gap-2 ${allowed ? "" : "text-slate-400"}`}>
                 <input

@@ -28,6 +28,7 @@ export async function POST(request: Request) {
   const { orderId } = (await request.json().catch(() => ({}))) as { orderId?: string };
   const order = orderId ? await getOrder(String(orderId).slice(0, 20)) : null;
   if (!order) return Response.json({ ok: false, reason: "Order not found." }, { status: 404 });
+  if (order.payment.method === "Card") return Response.json({ ok: false, reason: "This order is paid by card." }, { status: 409 });
   if (order.cancelledAt) return Response.json({ ok: false, reason: "This order was cancelled." }, { status: 409 });
   if (isPaid(order.payment.status)) return Response.json({ ok: false, reason: "This order is already paid." }, { status: 409 });
   const msisdn = normalisePhone(order.customer.phone);

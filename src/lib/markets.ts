@@ -10,10 +10,18 @@ import type { PricingSettings } from "./types";
 
 export type PaymentProvider = "mpesa" | "card" | "bank_transfer";
 
-/** `built` = the integration exists in code. Going live still needs the owner's account keys. */
-export const PAYMENT_PROVIDERS: Record<PaymentProvider, { label: string; built: boolean; note: string }> = {
-  mpesa: { label: "M-Pesa", built: true, note: "Safaricom Daraja STK Push, Kenya only. Needs your Daraja keys to take real payments." },
-  card: { label: "Card payments", built: false, note: "Card provider not chosen or built yet (payments phase)." },
+/**
+ * `built` = the integration exists in code. Going live still needs the owner's account keys.
+ * `currencies` = the currencies the provider can charge in (omitted = any the market uses).
+ */
+export const PAYMENT_PROVIDERS: Record<PaymentProvider, { label: string; built: boolean; note: string; currencies?: string[] }> = {
+  mpesa: { label: "M-Pesa", built: true, note: "Safaricom Daraja STK Push, Kenya only. Needs your Daraja keys to take real payments.", currencies: ["KES"] },
+  card: {
+    label: "Card (Paystack)",
+    built: true,
+    note: "Paystack's hosted checkout: card details are typed on Paystack's page, never ours. Charges in KES, NGN, GHS, ZAR or USD only. Needs PAYSTACK_SECRET_KEY.",
+    currencies: ["KES", "NGN", "GHS", "ZAR", "USD"],
+  },
   bank_transfer: { label: "Bank transfer", built: false, note: "Not built yet (payments phase)." },
 };
 
@@ -110,7 +118,8 @@ export interface LiveFx {
 }
 
 /** Payment providers that can take an order in this market today (built in code). */
-export const paymentsBuilt = (mk: MarketConfig) => mk.payments.filter((p) => PAYMENT_PROVIDERS[p].built);
+export const paymentsBuilt = (mk: MarketConfig) =>
+  mk.payments.filter((p) => PAYMENT_PROVIDERS[p].built && (!PAYMENT_PROVIDERS[p].currencies || PAYMENT_PROVIDERS[p].currencies!.includes(mk.currency)));
 
 /**
  * The pricing settings as seen by a customer in one market: rates, taxes and
