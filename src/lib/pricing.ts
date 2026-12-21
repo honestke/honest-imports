@@ -1,5 +1,6 @@
 import type {
   Country,
+  FreightBasis,
   PriceBreakdown,
   PricingSettings,
   Product,
@@ -12,6 +13,8 @@ import type {
  */
 export const DEFAULT_SETTINGS: PricingSettings = {
   updatedAt: "2026-12-21T00:00:00.000Z",
+  fxUpdatedAt: "2026-12-21T00:00:00.000Z",
+  fxSource: "Starting placeholder rate — set in Admin → Pricing",
   usdToKes: 129,
   gbpToKes: 163,
   fxBufferPct: 2,
@@ -87,21 +90,41 @@ export function freightCost(
 ) {
   const r = s.freight[p.country as Country];
   const vol = p.dimsCm[0] * p.dimsCm[1] * p.dimsCm[2];
+  const volumetricKg = vol / r.airVolumetricDivisor;
+  const chargeableKg = Math.max(p.weightKg, volumetricKg);
+  const billedKg = Math.ceil(chargeableKg * 2) / 2; // carriers bill in 0.5 kg steps
+  const cbm = Math.max(vol / 1_000_000, p.weightKg / 1000, r.seaMinCbm);
+  const basis: FreightBasis = {
+    actualKg: p.weightKg,
+    volumetricKg,
+    chargeableKg,
+    billedKg,
+    ratePerKg: r.airPerKg,
+    minCharge: r.airMinCharge,
+    minChargeApplied: billedKg * r.airPerKg < r.airMinCharge,
+    volumetricDivisor: r.airVolumetricDivisor,
+    cbm,
+    ratePerCbm: r.seaPerCbm,
+    minCbm: r.seaMinCbm,
+  };
   if (method === "air") {
-    const volumetric = vol / r.airVolumetricDivisor;
-    const chargeable = Math.max(p.weightKg, volumetric);
-    const kg = Math.ceil(chargeable * 2) / 2; // carriers bill in 0.5 kg steps
     return {
-      cost: Math.max(r.airMinCharge, kg * r.airPerKg),
-      label: `${kg.toFixed(1)} kg chargeable (${volumetric >= p.weightKg ? "volumetric" : "actual"} weight)`,
+      cost: Math.max(r.airMinCharge, billedKg * r.airPerKg),
+      label: basis.minChargeApplied
+        ? `Minimum air charge (billed weight ${billedKg.toFixed(1)} kg)`
+        : `${billedKg.toFixed(1)} kg billed × ${kes(r.airPerKg)}/kg`,
+      basis,
       daysMin: r.airDaysMin,
       daysMax: r.airDaysMax,
     };
   }
-  const cbm = Math.max(vol / 1_000_000, p.weightKg / 1000, r.seaMinCbm);
   return {
     cost: cbm * r.seaPerCbm,
-    label: `${cbm.toFixed(3)} CBM chargeable (LCL)`,
+    label:
+      cbm === r.seaMinCbm
+        ? `Minimum ${r.seaMinCbm} CBM shared container space`
+        : `${cbm.toFixed(3)} CBM × ${kes(r.seaPerCbm)}/CBM`,
+    basis,
     daysMin: r.seaDaysMin,
     daysMax: r.seaDaysMax,
   };
@@ -112,32 +135,41 @@ export function freightCost(
  * supplier price → KSh, + freight, + insurance = customs value (CIF);
  * duty and excise on CIF; VAT on CIF + duty + excise; IDF and RDL on CIF;
  * + clearance, handling, local delivery and the service margin.
+ * Each line is rounded to whole shillings first, and the total is the sum of
+ * the lines plus an explicit rounding line, so what customers see always adds up.
  */
 export function priceProduct(
   s: PricingSettings,
   p: Shippable,
   method: ShippingMethod,
 ): PriceBreakdown {
-  const supplierKes = toKes(s, p.supplierPrice, p.currency);
+  const R = Math.round;
+  const fxRate = rateFor(s, p.currency);
+  const supplierKes = R(p.supplierPrice * fxRate);
   const f = freightCost(s, p, method);
-  const insurance = (supplierKes + f.cost) * (s.insurancePct / 100);
-  const customsValue = supplierKes + f.cost + insurance;
+  const freight = R(f.cost);
+  const insurance = R((supplierKes + freight) * (s.insurancePct / 100));
+  const customsValue = supplierKes + freight + insurance;
   const c = s.customs[p.customsClass] ?? s.customs.general;
-  const importDuty = customsValue * (c.importDuty / 100);
-  const excise = (customsValue + importDuty) * (c.excise / 100);
-  const vat = (customsValue + importDuty + excise) * (s.vatPct / 100);
-  const idf = customsValue * (s.idfPct / 100);
-  const rdl = customsValue * (s.rdlPct / 100);
+  const importDuty = R(customsValue * (c.importDuty / 100));
+  const excise = R((customsValue + importDuty) * (c.excise / 100));
+  const vat = R((customsValue + importDuty + excise) * (s.vatPct / 100));
+  const idf = R(customsValue * (s.idfPct / 100));
+  const rdl = R(customsValue * (s.rdlPct / 100));
   const taxes = importDuty + excise + vat + idf + rdl;
-  const localDelivery = s.localDelivery[sizeTier(p)];
-  const margin = Math.max(s.marginMin, (supplierKes + f.cost) * (s.marginPct / 100));
-  const total =
-    customsValue + taxes + s.clearanceFee + s.handlingFee + localDelivery + margin;
+  const clearance = R(s.clearanceFee);
+  const handling = R(s.handlingFee);
+  const localDelivery = R(s.localDelivery[sizeTier(p)]);
+  const margin = R(Math.max(s.marginMin, (supplierKes + freight) * (s.marginPct / 100)));
+  const subtotal = customsValue + taxes + clearance + handling + localDelivery + margin;
+  const total = Math.ceil(subtotal / 50) * 50;
   return {
     method,
     supplierKes,
-    freight: f.cost,
+    fxRate,
+    freight,
     chargeableLabel: f.label,
+    basis: f.basis,
     insurance,
     customsValue,
     importDuty,
@@ -146,11 +178,13 @@ export function priceProduct(
     idf,
     rdl,
     taxes,
-    clearance: s.clearanceFee,
-    handling: s.handlingFee,
+    clearance,
+    handling,
     localDelivery,
     margin,
-    total: Math.ceil(total / 50) * 50,
+    subtotal,
+    rounding: total - subtotal,
+    total,
     daysMin: f.daysMin,
     daysMax: f.daysMax,
   };

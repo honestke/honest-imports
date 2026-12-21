@@ -33,7 +33,7 @@ export function PricingPanel() {
   const [s, setS] = useState<PricingSettings>(store.settings);
   const [saved, setSaved] = useState(false);
   const [preview, setPreview] = useState(store.products[0]?.id ?? "");
-  const [fx, setFx] = useState<{ state: string; usd?: number; gbp?: number }>({ state: "" });
+  const [fx, setFx] = useState<{ state: string; usd?: number; gbp?: number; source?: string }>({ state: "" });
   const dirty = JSON.stringify(s) !== JSON.stringify(store.settings);
   const up = (patch: Partial<PricingSettings>) => { setS((x) => ({ ...x, ...patch })); setSaved(false); };
   const upF = (c: Country, k: keyof FreightRates, v: number) => up({ freight: { ...s.freight, [c]: { ...s.freight[c], [k]: v } } });
@@ -46,7 +46,7 @@ export function PricingPanel() {
       const r = await fetch("/api/fx");
       const j = await r.json();
       if (!j.ok) throw new Error(j.reason);
-      setFx({ state: `Market mid-rate from ${j.source} (${j.date})`, usd: j.usd, gbp: j.gbp });
+      setFx({ state: `Market mid-rate from ${j.source} (${j.date})`, usd: j.usd, gbp: j.gbp, source: `${j.source} market mid-rate, ${j.date}` });
     } catch (e) {
       setFx({ state: `Couldn't fetch rates: ${(e as Error).message}` });
     }
@@ -58,15 +58,18 @@ export function PricingPanel() {
         <section className="card p-5">
           <h3 className="font-bold text-navy-900">Exchange rates</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <Num label="1 USD" suffix="KSh" value={s.usdToKes} onChange={(v) => up({ usdToKes: v })} />
-            <Num label="1 GBP" suffix="KSh" value={s.gbpToKes} onChange={(v) => up({ gbpToKes: v })} />
+            <Num label="1 USD" suffix="KSh" value={s.usdToKes} onChange={(v) => up({ usdToKes: v, fxUpdatedAt: new Date().toISOString(), fxSource: "Entered by staff" })} />
+            <Num label="1 GBP" suffix="KSh" value={s.gbpToKes} onChange={(v) => up({ gbpToKes: v, fxUpdatedAt: new Date().toISOString(), fxSource: "Entered by staff" })} />
             <Num label="FX buffer" suffix="%" value={s.fxBufferPct} onChange={(v) => up({ fxBufferPct: v })} />
           </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            Rates last set {new Date(s.fxUpdatedAt).toLocaleString("en-KE")} · {s.fxSource}. Customers see this date on every product.
+          </p>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
             <button type="button" className="btn-outline py-1.5 text-xs" onClick={fetchRates}>Check current market rate</button>
             {fx.state && <span className="text-slate-500">{fx.state}</span>}
             {fx.usd && fx.gbp && (
-              <button type="button" className="font-semibold text-navy-700 underline" onClick={() => up({ usdToKes: Math.round(fx.usd! * 100) / 100, gbpToKes: Math.round(fx.gbp! * 100) / 100 })}>
+              <button type="button" className="font-semibold text-navy-700 underline" onClick={() => up({ usdToKes: Math.round(fx.usd! * 100) / 100, gbpToKes: Math.round(fx.gbp! * 100) / 100, fxUpdatedAt: new Date().toISOString(), fxSource: fx.source ?? "Market rate" })}>
                 Use USD {fx.usd.toFixed(2)} / GBP {fx.gbp.toFixed(2)}
               </button>
             )}

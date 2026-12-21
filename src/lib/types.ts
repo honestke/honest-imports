@@ -53,7 +53,10 @@ export interface Product {
   description: string;
   specs: Record<string, string>;
   warranty: string;
+  /** Main supplier photo. */
   image?: string;
+  /** Further supplier photos (other angles), shown in the gallery after image. */
+  images?: string[];
   sourceUrl?: string;
   phone?: {
     storage: string;
@@ -86,6 +89,9 @@ export interface CustomsRate {
 
 export interface PricingSettings {
   updatedAt: string;
+  /** When the USD/GBP rates were last set, and where they came from. */
+  fxUpdatedAt: string;
+  fxSource: string;
   usdToKes: number;
   gbpToKes: number;
   fxBufferPct: number;
@@ -102,11 +108,37 @@ export interface PricingSettings {
   marginMin: number;
 }
 
+/** How freight was charged, so the page can explain actual vs volumetric weight. */
+export interface FreightBasis {
+  actualKg: number;
+  volumetricKg: number;
+  /** Air: the larger of actual and volumetric weight. */
+  chargeableKg: number;
+  /** Air: chargeable weight rounded up to the carrier step (0.5 kg). */
+  billedKg: number;
+  ratePerKg: number;
+  minCharge: number;
+  minChargeApplied: boolean;
+  volumetricDivisor: number;
+  /** Sea: cubic metres charged (LCL) and the minimum. */
+  cbm: number;
+  ratePerCbm: number;
+  minCbm: number;
+}
+
+/**
+ * Every money field is whole shillings, and total === sum of the lines
+ * (supplierKes + freight + insurance + importDuty + excise + vat + idf + rdl
+ *  + clearance + handling + localDelivery + margin + rounding).
+ */
 export interface PriceBreakdown {
   method: ShippingMethod;
   supplierKes: number;
+  /** KSh per unit of supplier currency actually used (incl. FX buffer). */
+  fxRate: number;
   freight: number;
   chargeableLabel: string;
+  basis: FreightBasis;
   insurance: number;
   customsValue: number;
   importDuty: number;
@@ -119,6 +151,9 @@ export interface PriceBreakdown {
   handling: number;
   localDelivery: number;
   margin: number;
+  /** Lines before rounding the total up to the nearest KSh 50. */
+  subtotal: number;
+  rounding: number;
   total: number;
   daysMin: number;
   daysMax: number;
@@ -201,6 +236,15 @@ export interface SupportTicket {
   subject: string;
   message: string;
   status: "Open" | "Answered" | "Closed";
+}
+
+/** A customer asked to be told if a product's estimated price changes. */
+export interface PriceWatch {
+  productId: string;
+  method: ShippingMethod;
+  /** Estimated landed total when the watch was set. */
+  total: number;
+  at: string;
 }
 
 export interface Account {

@@ -99,15 +99,15 @@ const phone = (
     dimsCm: [18, 10, 6],
     customsClass: "mobile_phones" as CustomsClass,
     availability: "In Stock",
-    description: `${name} ${storage} in ${colour}, sourced ${condition === "Brand New" ? "brand new and sealed" : condition.toLowerCase()} from ${retailer}. Unlocked for use on Kenyan networks (Safaricom, Airtel, Telkom) — band support listed below.`,
+    description: `${name} ${storage} in ${colour}, sourced ${condition === "Brand New" ? "brand new and sealed" : condition.toLowerCase()} from ${retailer}. Listed as unlocked; we confirm network compatibility for this exact model before buying.`,
     phone: {
       storage,
       colour,
-      network: "5G / 4G LTE — supports common Kenyan LTE bands (B1, B3, B8, B20, B28)",
+      network: "5G / 4G LTE",
       sim: brand === "Apple" && country === "US" ? "eSIM only (no physical SIM tray)" : "Nano-SIM + eSIM",
       locked: "Unlocked",
     },
-    specs: { Storage: storage, Colour: colour },
+    specs: {},
     warranty:
       condition === "Brand New"
         ? "Manufacturer warranty; international coverage varies by brand."

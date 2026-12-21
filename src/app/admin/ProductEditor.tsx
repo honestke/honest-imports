@@ -138,7 +138,17 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
             <label className="flex items-center gap-2"><input type="checkbox" checked={p.seaEligible} onChange={(e) => up("seaEligible", e.target.checked)} /> Sea</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={p.isSample} onChange={(e) => up("isSample", e.target.checked)} /> Sample price</label>
           </div>
-          {txt("image", "Image URL (supplier photo)", true)}
+          {txt("image", "Main image URL (supplier photo)", true)}
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="pe-images">More photos — other angles (one URL per line)</label>
+            <textarea
+              id="pe-images"
+              className="input min-h-16 font-mono text-xs"
+              value={(p.images ?? []).join("\n")}
+              onChange={(e) => up("images", e.target.value.split("\n").map((x) => x.trim()).filter(Boolean))}
+            />
+            <p className="mt-1 text-[11px] text-slate-500">Use the supplier&apos;s own product photos for this exact item. Customers can zoom into each.</p>
+          </div>
           {txt("warranty", "Warranty", true)}
           <div className="sm:col-span-2">
             <label className="label" htmlFor="pe-desc">Description</label>

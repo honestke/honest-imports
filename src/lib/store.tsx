@@ -21,6 +21,7 @@ import type {
   ProductRequest,
   ShippingMethod,
   SupportTicket,
+  PriceWatch,
 } from "./types";
 
 /**
@@ -42,6 +43,7 @@ interface State {
   orders: Order[];
   requests: ProductRequest[];
   tickets: SupportTicket[];
+  priceWatches: PriceWatch[];
   account: Account | null;
   customers: Account[];
   source: SourceFilter;
@@ -56,12 +58,24 @@ const initial: State = {
   orders: [],
   requests: [],
   tickets: [],
+  priceWatches: [],
   account: null,
   customers: [],
   source: "ALL",
 };
 
 const KEY = "honest-imports:v1";
+
+const SEED = new Map(SAMPLE_PRODUCTS.map((p) => [p.id, p]));
+/**
+ * Earlier sample phones carried unchecked network-band claims and repeated
+ * storage/colour in specs. Refresh just those fields from the current seed.
+ */
+function migrateSample(p: Product): Product {
+  const seed = SEED.get(p.id);
+  if (!seed?.phone || !p.phone || !p.isSample || !/LTE bands \(B/.test(p.phone.network)) return p;
+  return { ...p, description: seed.description, phone: { ...p.phone, network: seed.phone.network }, specs: seed.specs };
+}
 
 interface Ctx extends State {
   hydrated: boolean;
@@ -92,6 +106,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
+        if (saved.products) saved.products = saved.products.map(migrateSample);
         // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time load from localStorage after mount
         setState((s) => ({ ...s, ...saved, settings: { ...s.settings, ...saved.settings } }));
       }

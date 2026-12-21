@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AvailabilityText, ConditionBadge, Flag, SampleTag, VerificationBadge } from "@/components/Badges";
-import { HeartIcon } from "@/components/Icons";
-import { ProductArt } from "@/components/ProductArt";
+import { ConditionBadge, SampleTag } from "@/components/Badges";
+import { HeartIcon, ShieldIcon } from "@/components/Icons";
 import { ProductCard } from "@/components/ProductCard";
-import { CostBreakdown, ShippingToggle } from "@/components/Shipping";
+import { ProductGallery } from "@/components/ProductGallery";
+import { CostBreakdown, ShippingToggle, WeightExplainer } from "@/components/Shipping";
+import { compatibility, countryName, fmtDate, specGroups, warrantyNote } from "@/lib/listing";
 import { arrivalWindow, defaultMethod, kes, money } from "@/lib/pricing";
-import { useStore } from "@/lib/store";
-import type { ShippingMethod } from "@/lib/types";
+import { newId, useStore } from "@/lib/store";
+import type { PriceBreakdown, Product, ShippingMethod } from "@/lib/types";
 
 export function ProductView({ id }: { id: string }) {
   const store = useStore();
@@ -19,7 +20,6 @@ export function ProductView({ id }: { id: string }) {
   const now = store.now;
   const [method, setMethod] = useState<ShippingMethod | null>(null);
   const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
 
   if (!p) {
     return (
@@ -30,35 +30,20 @@ export function ProductView({ id }: { id: string }) {
       </div>
     );
   }
-  const m = method ?? defaultMethod(p);
   const air = p.airEligible ? store.price(p, "air") : null;
   const sea = p.seaEligible ? store.price(p, "sea") : null;
+  const m = method ?? defaultMethod(p);
   const b = (m === "air" ? air : sea) ?? (air ?? sea)!;
   const loved = store.hydrated && store.wishlist.includes(p.id);
   const cat = store.categories.find((c) => c.id === p.category);
-  const related = store.products.filter((x) => x.category === p.category && x.id !== p.id && !x.tags.includes("customer-import")).slice(0, 4);
   const unavailable = p.availability === "Unavailable";
-
-  const specs: [string, string][] = [
-    ["Brand", p.brand],
-    ["Model", p.model],
-    ["Condition", p.condition],
-    ...(p.phone
-      ? ([
-          ["Storage", p.phone.storage],
-          ["Colour", p.phone.colour],
-          ["Network", p.phone.network],
-          ["SIM", p.phone.sim],
-          ["Lock status", p.phone.locked],
-        ] as [string, string][])
-      : []),
-    ...Object.entries(p.specs),
-    ["Shipping weight", `${p.weightKg} kg`],
-    ["Package size", `${p.dimsCm.join(" × ")} cm`],
-    ["Source", `${p.retailer} (${p.country === "US" ? "United States" : "United Kingdom"})`],
-    ["Seller type", p.sellerType],
-    ["Price checked", p.priceCheckedAt],
-  ];
+  const arrival = (x: PriceBreakdown) => arrivalWindow(x.daysMin, x.daysMax, now);
+  const similar = store.products
+    .filter((x) => x.id !== p.id && x.category === p.category && !x.tags.includes("customer-import") && x.availability !== "Unavailable")
+    .sort((a, c) => Number(c.subcategory === p.subcategory) - Number(a.subcategory === p.subcategory))
+    .slice(0, 3);
+  const s = store.settings;
+  const marketRate = p.currency === "USD" ? s.usdToKes : s.gbpToKes;
 
   return (
     <div className="container-x py-8">
@@ -68,77 +53,108 @@ export function ProductView({ id }: { id: string }) {
         <span className="text-slate-700">{p.name}</span>
       </nav>
 
-      <div className="mt-5 grid gap-10 lg:grid-cols-[1.1fr_1fr]">
-        <div>
-          <ProductArt product={p} size="text-[140px] sm:text-[180px]" className="aspect-square rounded-[26px] border border-slate-200" />
-          {p.isSample && (
-            <p className="mt-3 text-xs text-slate-500">
-              Illustration shown. This is a sample listing; supplier photos are attached when the
-              live product feed is connected.
-            </p>
-          )}
+      <div className="mt-5 grid gap-8 lg:grid-cols-[1.05fr_1fr] lg:gap-12">
+        {/* 1 · Product showcase */}
+        <div className="lg:sticky lg:top-6 lg:self-start">
+          <ProductGallery p={p} />
         </div>
 
-        <div>
-          <div className="flex flex-wrap gap-1.5">
+        {/* 2 · Purchase panel */}
+        <div className="fade-up">
+          <div className="flex flex-wrap items-center gap-1.5">
             <ConditionBadge c={p.condition} />
-            <Flag c={p.country} />
-            <VerificationBadge p={p} full />
+            <span className="chip bg-white text-slate-700 ring-1 ring-slate-200">
+              {p.country === "US" ? "🇺🇸" : "🇬🇧"} From {countryName(p.country)}
+            </span>
             {p.isSample && <SampleTag />}
           </div>
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-navy-900">{p.name}</h1>
+          <h1 className="mt-3 text-[30px] leading-tight font-extrabold tracking-tight text-navy-900 sm:text-[34px]">{p.name}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {p.brand} · Model {p.model} · <AvailabilityText a={p.availability} />
+            {p.brand} · Model {p.model}
           </p>
 
-          <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-4 text-sm">
-            <div>
-              <div className="text-xs text-slate-500">Supplier price ({p.retailer})</div>
-              <div className="text-lg font-bold">{money(p.supplierPrice, p.currency)}</div>
+          {p.phone && (
+            <div className="mt-4 flex flex-wrap gap-2 text-sm">
+              <Option k="Storage" v={p.phone.storage} />
+              <Option k="Colour" v={p.phone.colour} />
+              <Option k="Version" v={`${p.country} model`} />
             </div>
-            <div>
-              <div className="text-xs text-slate-500">Converted to KSh</div>
-              <div className="text-lg font-bold">{kes(b.supplierKes)}</div>
-            </div>
-          </div>
+          )}
 
-          <h2 className="mt-6 mb-2 text-sm font-bold text-navy-900">Choose shipping</h2>
-          <ShippingToggle value={b.method} onChange={setMethod} air={air} sea={sea} />
+          <ListingStatus p={p} />
 
-          <div className="mt-5 flex items-end justify-between">
-            <div>
-              <div className="text-xs text-slate-500">Final estimated price, delivered</div>
-              <div className="text-3xl font-extrabold text-navy-900">{kes(b.total)}</div>
-              <div className="text-sm text-slate-600" suppressHydrationWarning>
-                Estimated arrival: <b>{arrivalWindow(b.daysMin, b.daysMax, now)}</b>
+          <div className="mt-5 rounded-2xl border border-slate-200 p-4">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <div className="text-xs text-slate-500">Price at {p.retailer}</div>
+                <div className="text-lg font-bold text-navy-900">{money(p.supplierPrice, p.currency)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">In Kenyan shillings</div>
+                <div className="text-lg font-bold text-navy-900">{kes(b.supplierKes)}</div>
               </div>
             </div>
-            <label className="text-sm">
-              <span className="label">Qty</span>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                value={qty}
-                onChange={(e) => setQty(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-                className="input w-20"
-              />
-            </label>
+            <p className="mt-3 border-t border-slate-200 pt-3 text-[12px] text-slate-600">
+              Exchange rate used: <b>1 {p.currency} = KSh {b.fxRate.toFixed(2)}</b>
+              <span className="text-slate-500">
+                {" "}
+                (rate {marketRate.toFixed(2)} + {s.fxBufferPct}% currency buffer)
+              </span>
+              <br />
+              <span className="text-slate-500">
+                Rates last updated {fmtDate(s.fxUpdatedAt)} · {s.fxSource}
+              </span>
+            </p>
           </div>
 
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button
-              className="btn-primary flex-1"
-              disabled={unavailable}
-              onClick={() => {
-                store.addToCart(p.id, b.method, qty);
-                setAdded(true);
-              }}
-            >
-              {added ? "✓ Added to cart" : "Add to Cart"}
+          {/* 3 · Shipping calculator */}
+          <h2 className="mt-6 mb-2 text-sm font-bold text-navy-900">Choose shipping</h2>
+          <ShippingToggle value={b.method} onChange={setMethod} air={air} sea={sea} arrival={arrival} />
+          {air && sea && (
+            <p className="mt-2 text-xs text-slate-500">
+              {air.total > sea.total
+                ? `Sea is ${kes(air.total - sea.total)} cheaper; air arrives about ${sea.daysMin - air.daysMax}+ days sooner.`
+                : air.total < sea.total
+                  ? `Air is ${kes(sea.total - air.total)} cheaper for this small item, and faster.`
+                  : "Air and sea cost the same for this item; air is faster."}
+            </p>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-navy-50 p-4">
+            <div key={b.method} className="fade-up">
+              <div className="text-xs text-slate-500">
+                Estimated delivered price · {b.method === "air" ? "air" : "sea"} freight{qty > 1 ? ` · ${qty} items` : ""}
+              </div>
+              <div className="text-[34px] leading-tight font-extrabold text-navy-900 tabular-nums">{kes(b.total * qty)}</div>
+              <div className="text-sm text-slate-600" suppressHydrationWarning>
+                Estimated delivery: <b>{arrival(b)}</b>
+              </div>
+              <div className="text-[11px] text-slate-500">Estimate if ordered today. We confirm dates once the retailer ships.</div>
+            </div>
+            <div className="text-sm">
+              <span className="label">Qty</span>
+              <div className="flex items-center rounded-xl border border-slate-200 bg-white">
+                <button type="button" className="px-3 py-2 text-lg" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease quantity">−</button>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={qty}
+                  aria-label="Quantity"
+                  onChange={(e) => setQty(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                  className="w-10 bg-transparent text-center font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <button type="button" className="px-3 py-2 text-lg" onClick={() => setQty((q) => Math.min(20, q + 1))} aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-[1fr_1fr_auto] gap-2">
+            <button className="btn-outline" disabled={unavailable} onClick={() => store.addToCart(p.id, b.method, qty)}>
+              Add to Cart
             </button>
             <button
-              className="btn-gold flex-1"
+              className="btn-primary"
               disabled={unavailable}
               onClick={() => {
                 store.addToCart(p.id, b.method, qty);
@@ -147,54 +163,356 @@ export function ProductView({ id }: { id: string }) {
             >
               Buy Now
             </button>
-            <button className="btn-outline" onClick={() => store.toggleWishlist(p.id)} aria-pressed={loved}>
-              <HeartIcon width={18} height={18} className={loved ? "fill-red-500 stroke-red-500" : ""} />
-              {loved ? "Saved" : "Wishlist"}
+            <button
+              className="btn-outline px-3"
+              onClick={() => {
+                store.toggleWishlist(p.id);
+                store.notify(loved ? "Removed from your wishlist" : "Saved to your wishlist");
+              }}
+              aria-pressed={loved}
+              aria-label={loved ? "Remove from wishlist" : "Save to wishlist"}
+              title={loved ? "Saved — click to remove" : "Save to wishlist"}
+            >
+              <HeartIcon width={20} height={20} className={loved ? "fill-red-500 stroke-red-500" : ""} />
             </button>
           </div>
-          {added && (
-            <Link href="/cart" className="mt-2 inline-block text-sm font-semibold text-navy-700 hover:underline">
-              View cart →
-            </Link>
-          )}
-
-          <div className="mt-6">
-            <CostBreakdown b={b} qty={qty} />
-          </div>
-
-          <div className="mt-6 rounded-xl border border-slate-200 p-4 text-sm">
-            <h3 className="font-bold text-navy-900">Warranty</h3>
-            <p className="mt-1 text-slate-600">{p.warranty}</p>
-          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            Nothing is charged until you confirm checkout. We confirm the final amount before buying from the retailer.
+          </p>
+          <PriceWatchBox p={p} b={b} />
         </div>
       </div>
 
-      <section className="mt-12 grid gap-10 lg:grid-cols-2">
+      {/* 4 · Transparent landed cost */}
+      <section className="mt-12 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <div>
-          <h2 className="text-xl font-bold text-navy-900">Description</h2>
-          <p className="mt-3 leading-relaxed text-slate-700">{p.description}</p>
+          <h2 className="h-section mb-4 text-[24px]">What you pay, line by line</h2>
+          <CostBreakdown air={air} sea={sea} selected={b.method} onSelect={setMethod} qty={qty} />
         </div>
-        <div>
-          <h2 className="text-xl font-bold text-navy-900">Specifications</h2>
-          <dl className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm">
-            {specs.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[140px_1fr] gap-3 px-4 py-2.5">
-                <dt className="text-slate-500">{k}</dt>
-                <dd className="text-slate-800">{v}</dd>
-              </div>
-            ))}
-          </dl>
+        <div className="space-y-4 lg:pt-[52px]">
+          <WeightExplainer b={b} dimsCm={p.dimsCm} showAir={!!air} showSea={!!sea} />
+          <DeliveryJourney b={b} />
         </div>
       </section>
 
-      {related.length > 0 && (
-        <section className="mt-14">
-          <h2 className="h-section">You may also like</h2>
-          <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {related.map((r) => <ProductCard key={r.id} p={r} />)}
+      {/* 5 · Trust */}
+      <section className="mt-12">
+        <h2 className="h-section mb-4 text-[24px]">Buying with confidence</h2>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <TrustCard icon="🛡" title="Warranty">
+            <p>{p.warranty}</p>
+            <p className="mt-2 text-slate-500">{warrantyNote(p)}</p>
+          </TrustCard>
+          <TrustCard icon="🏬" title="Seller">
+            <p>
+              <b>{p.retailer}</b> · {p.sellerType} · {countryName(p.country)}
+            </p>
+            <p className="mt-2 text-slate-500">
+              {p.verifiedAt
+                ? `Our team checked this source and seller on ${fmtDate(p.verifiedAt)}.`
+                : "Not yet checked by our team. We verify the seller before placing your order and tell you if anything differs."}
+            </p>
+            {p.sourceUrl && (
+              <a href={p.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-brand hover:underline">
+                View on {p.retailer} ↗
+              </a>
+            )}
+          </TrustCard>
+          <TrustCard icon="↩" title="Returns">
+            <p>
+              Cross-border returns depend on {p.retailer}&apos;s policy and often aren&apos;t possible once an item has left{" "}
+              {countryName(p.country)}.
+            </p>
+            <p className="mt-2 text-slate-500">We tell you the return terms for this item before you pay.</p>
+          </TrustCard>
+          {compatibility(p).map((c) => (
+            <TrustCard key={c.title} icon={c.tone === "warn" ? "⚠" : c.tone === "ok" ? "✓" : "ⓘ"} title={c.title} tone={c.tone}>
+              <p>{c.body}</p>
+            </TrustCard>
+          ))}
+          <TrustCard icon="🔒" title="Order protection">
+            <ul className="list-disc space-y-1 pl-4">
+              <li>You approve the final total before we buy.</li>
+              <li>M-Pesa payment is matched to your order number.</li>
+              <li>Track 11 stages from purchase to your door.</li>
+            </ul>
+          </TrustCard>
+        </div>
+      </section>
+
+      <section className="mt-12 grid gap-10 lg:grid-cols-2">
+        <div>
+          <h2 className="text-xl font-bold text-navy-900">About this product</h2>
+          <p className="mt-3 leading-relaxed text-slate-700">{p.description}</p>
+          <Enquiry p={p} />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-navy-900">Specifications</h2>
+          <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 text-sm">
+            {specGroups(p).map((g) => (
+              <div key={g.title}>
+                <div className="bg-navy-50 px-4 py-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">{g.title}</div>
+                <dl className="divide-y divide-slate-100">
+                  {g.rows.map(([k, v]) => (
+                    <div key={k} className="grid grid-cols-[140px_1fr] gap-3 px-4 py-2.5">
+                      <dt className="text-slate-500">{k}</dt>
+                      <dd className="text-slate-800">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
           </div>
-        </section>
+        </div>
+      </section>
+
+      {similar.length > 0 && <Compare p={p} others={similar} />}
+    </div>
+  );
+}
+
+function Option({ k, v }: { k: string; v: string }) {
+  return (
+    <span className="rounded-xl border-2 border-brand bg-[#eef3ff] px-3 py-1.5 dark:bg-[#15244a]">
+      <span className="block text-[10px] font-bold tracking-wide text-slate-500 uppercase">{k}</span>
+      <span className="font-semibold text-navy-900">{v}</span>
+    </span>
+  );
+}
+
+/** Four separate statuses, so nothing reads as verified when it hasn't been. */
+function ListingStatus({ p }: { p: Product }) {
+  const rows: { k: string; v: string; note: string; tone: "ok" | "wait" | "info" }[] = [
+    { k: "Source", v: `${p.retailer} · ${p.sellerType}`, note: "Who sells it, as listed. Not a verification.", tone: "info" },
+    p.verifiedAt
+      ? { k: "Verification", v: `Verified ${fmtDate(p.verifiedAt)}`, note: "Our team checked the seller and listing.", tone: "ok" }
+      : { k: "Verification", v: "Not yet verified", note: "We check the seller and listing before buying.", tone: "wait" },
+    {
+      k: "Availability",
+      v: p.isSample ? `${p.availability} (sample data)` : `${p.availability} as of ${fmtDate(p.priceCheckedAt)}`,
+      note: "Not a live stock feed. We confirm stock when you order.",
+      tone: p.availability === "Unavailable" ? "wait" : "info",
+    },
+    {
+      k: "Price",
+      v: p.isSample ? "Sample price, for illustration" : `Checked ${fmtDate(p.priceCheckedAt)}`,
+      note: p.isSample ? "Not a live retailer price." : "Retailer prices change; we re-check before buying.",
+      tone: p.isSample ? "wait" : "info",
+    },
+  ];
+  const dot = { ok: "bg-emerald-500", wait: "bg-amber-500", info: "bg-slate-400" };
+  return (
+    <dl className="mt-5 grid gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 sm:grid-cols-2">
+      {rows.map((r) => (
+        <div key={r.k} className="bg-white px-3.5 py-2.5">
+          <dt className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">{r.k}</dt>
+          <dd className="mt-0.5 flex items-center gap-1.5 text-[13px] font-semibold text-navy-900">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${dot[r.tone]}`} aria-hidden="true" />
+            {r.k === "Verification" && r.tone === "ok" && <ShieldIcon width={13} height={13} />}
+            {r.v}
+          </dd>
+          <dd className="text-[11px] text-slate-500">{r.note}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PriceWatchBox({ p, b }: { p: Product; b: PriceBreakdown }) {
+  const store = useStore();
+  if (!store.hydrated) return null;
+  const w = store.priceWatches.find((x) => x.productId === p.id);
+  const current = w ? store.price(p, w.method).total : 0;
+  const diff = w ? current - w.total : 0;
+  return (
+    <div className="mt-4 rounded-xl border border-dashed border-slate-300 px-3.5 py-3 text-[13px]">
+      {w ? (
+        <>
+          {diff === 0 ? (
+            <p className="text-slate-700">
+              🔔 Watching the price. No change since {fmtDate(w.at)} ({kes(w.total)}, {w.method}).
+            </p>
+          ) : (
+            <p className={diff < 0 ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>
+              🔔 Price {diff < 0 ? "dropped" : "rose"} by {kes(Math.abs(diff))} since {fmtDate(w.at)}: was {kes(w.total)}, now{" "}
+              {kes(current)} ({w.method}).
+            </p>
+          )}
+          <button
+            className="mt-1 text-xs font-semibold text-slate-500 hover:text-navy-900"
+            onClick={() => store.set("priceWatches", (ws) => ws.filter((x) => x.productId !== p.id))}
+          >
+            Stop watching
+          </button>
+        </>
+      ) : (
+        <button
+          className="font-semibold text-brand hover:underline"
+          onClick={() => {
+            store.set("priceWatches", (ws) => [...ws, { productId: p.id, method: b.method, total: b.total, at: new Date().toISOString() }]);
+            store.notify("We'll show you here if this price changes");
+          }}
+        >
+          🔔 Tell me if this price changes
+        </button>
+      )}
+      <p className="mt-1 text-[11px] text-slate-500">For now, changes show on this page on this device. Email and SMS alerts will come with customer accounts.</p>
+    </div>
+  );
+}
+
+function DeliveryJourney({ b }: { b: PriceBreakdown }) {
+  const steps = [
+    ["Order & payment", "You confirm the final total and pay by M-Pesa."],
+    ["We buy it", "We buy from the retailer and it ships to our warehouse."],
+    ["Warehouse check", "We check and repack the item."],
+    [b.method === "air" ? "Flight to Kenya" : "Sea shipment", `${b.daysMin}–${b.daysMax} days door to door in total.`],
+    ["Customs clearance", "We clear it with KRA and pay the duties shown."],
+    ["Delivered", "Delivered to you or ready for pickup, tracked at every stage."],
+  ];
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <h3 className="text-sm font-bold text-navy-900">How your order gets to you</h3>
+      <ol className="mt-3 space-y-3">
+        {steps.map(([t, d], i) => (
+          <li key={t} className="flex gap-3">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand text-[11px] font-bold text-[#fff]">{i + 1}</span>
+            <div className="text-[13px]">
+              <b className="text-navy-900">{t}</b>
+              <span className="block text-slate-500">{d}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <Link href="/track" className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">
+        See all 11 tracking stages →
+      </Link>
+    </div>
+  );
+}
+
+function TrustCard({ icon, title, tone, children }: { icon: string; title: string; tone?: "info" | "warn" | "ok"; children: React.ReactNode }) {
+  const box = tone === "warn" ? "border-amber-300 bg-amber-50/60 dark:bg-[#2a2210]" : "border-slate-200 bg-white";
+  return (
+    <div className={`rounded-2xl border p-4 text-[13px] text-slate-700 transition hover:shadow-soft ${box}`}>
+      <h3 className="mb-1.5 flex items-center gap-2 text-sm font-bold text-navy-900">
+        <span aria-hidden="true">{icon}</span>
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+function Enquiry({ p }: { p: Product }) {
+  const store = useStore();
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [contact, setContact] = useState("");
+  if (sent)
+    return (
+      <p className="mt-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        Thanks. Your question is logged as <b>{sent}</b> and our team will reply to {contact}.
+      </p>
+    );
+  return (
+    <div className="mt-5 rounded-2xl border border-slate-200 p-4">
+      {!open ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm">
+            <b className="text-navy-900">Questions about this item?</b>
+            <span className="block text-slate-500">Ask about compatibility, warranty, colours or delivery.</span>
+          </div>
+          <button className="btn-outline" onClick={() => setOpen(true)}>Ask a question</button>
+        </div>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const tid = newId("SUP");
+            store.set("tickets", (t) => [
+              { id: tid, createdAt: new Date().toISOString(), subject: `Product enquiry: ${p.name} (${p.id})`, message: `${q}\n\n— ${contact}`, status: "Open" },
+              ...t,
+            ]);
+            setSent(tid);
+          }}
+        >
+          <label className="block">
+            <span className="label">Your question about {p.name}</span>
+            <textarea className="input min-h-20" required value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <label className="block">
+            <span className="label">Email or phone for our reply</span>
+            <input className="input" required value={contact} onChange={(e) => setContact(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button className="btn-primary">Send question</button>
+            <button type="button" className="btn-outline" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </form>
       )}
     </div>
+  );
+}
+
+function Compare({ p, others }: { p: Product; others: Product[] }) {
+  const store = useStore();
+  const all = [p, ...others];
+  const cheapest = (x: Product) =>
+    Math.min(x.airEligible ? store.price(x, "air").total : Infinity, x.seaEligible ? store.price(x, "sea").total : Infinity);
+  const rows: [string, (x: Product) => React.ReactNode][] = [
+    ["Delivered from", (x) => kes(cheapest(x))],
+    ["Condition", (x) => x.condition],
+    ["From", (x) => `${x.retailer}, ${x.country}`],
+    ["Storage", (x) => x.phone?.storage ?? x.specs.Storage ?? "—"],
+    ["SIM", (x) => x.phone?.sim ?? "—"],
+    ["Verification", (x) => (x.verifiedAt ? `Verified ${fmtDate(x.verifiedAt)}` : "Not yet verified")],
+    ["Price data", (x) => (x.isSample ? "Sample" : `Checked ${fmtDate(x.priceCheckedAt)}`)],
+  ];
+  const visible = rows.filter(([k]) => !(["Storage", "SIM"].includes(k) && all.every((x) => !x.phone)));
+  return (
+    <section className="mt-14">
+      <h2 className="h-section">Compare similar products</h2>
+      <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
+        <table className="w-full min-w-[640px] text-[13px]">
+          <thead>
+            <tr className="border-b border-slate-200">
+              <th className="w-[140px]" />
+              {all.map((x) => (
+                <th key={x.id} className={`p-3 text-left align-top ${x.id === p.id ? "bg-[#eef3ff] dark:bg-[#15244a]" : ""}`}>
+                  {x.id === p.id ? (
+                    <span className="font-bold text-navy-900">
+                      {x.name}
+                      <span className="block text-[11px] font-normal text-brand">This item</span>
+                    </span>
+                  ) : (
+                    <Link href={`/product/${x.id}`} className="font-bold text-navy-900 hover:text-brand">{x.name}</Link>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map(([k, f]) => (
+              <tr key={k} className="border-b border-slate-100 last:border-0">
+                <td className="px-3 py-2.5 text-slate-500">{k}</td>
+                {all.map((x) => (
+                  <td key={x.id} className={`px-3 py-2.5 text-slate-800 ${x.id === p.id ? "bg-[#eef3ff] font-semibold dark:bg-[#15244a]" : ""}`}>
+                    {f(x)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-6 grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3">
+        {others.map((r) => (
+          <ProductCard key={r.id} p={r} />
+        ))}
+      </div>
+    </section>
   );
 }
