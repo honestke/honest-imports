@@ -132,11 +132,13 @@ export function ProductView({ id }: { id: string }) {
           <div className="mt-5 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-navy-50 p-4">
             {!b ? (
               <div>
-                <div className="text-xs text-slate-500">Estimated delivered price</div>
-                <div className="text-xl font-extrabold text-navy-900">Price on request</div>
+                <div className="text-xs text-slate-500">Item price{p.isSample ? " (sample price)" : ""}</div>
+                <div className="text-xl font-extrabold text-navy-900 tabular-nums">
+                  {kes(base.supplierKes * qty)} <span className="text-sm font-semibold text-slate-600">+ shipping &amp; import taxes</span>
+                </div>
                 <div className="max-w-sm text-sm text-slate-600">
                   Our {[waiting.air && store.carrier("air"), waiting.sea && store.carrier("sea")].filter(Boolean).join(" and ")} shipping
-                  rates aren&apos;t set yet, so we can&apos;t show a delivered price. Ask us below and we&apos;ll quote you.
+                  rates aren&apos;t set yet, so shipping and import taxes are added in your quote. Ask us below.
                 </div>
               </div>
             ) : (
@@ -514,7 +516,7 @@ function Compare({ p, others }: { p: Product; others: Product[] }) {
   const cheapest = (x: Product) =>
     Math.min(store.ships(x, "air") ? store.price(x, "air").total : Infinity, store.ships(x, "sea") ? store.price(x, "sea").total : Infinity);
   const rows: [string, (x: Product) => React.ReactNode][] = [
-    ["Delivered from", (x) => (Number.isFinite(cheapest(x)) ? kes(cheapest(x)) : "Price on request")],
+    ["Delivered from", (x) => (Number.isFinite(cheapest(x)) ? kes(cheapest(x)) : `${kes(store.price(x, defaultMethod(x, store.view)).supplierKes)} + shipping`)],
     ["Condition", (x) => x.condition],
     ["From", (x) => `${x.retailer}, ${x.country}`],
     ["Storage", (x) => x.phone?.storage ?? x.specs.Storage ?? "—"],
@@ -611,7 +613,7 @@ function BuyingOptions({ p }: { p: Product }) {
                   <td className="px-3 py-2 text-slate-700">{x.warranty || "Not stated"}</td>
                   <td className="px-3 py-2"><ReturnLine c={checkReturn(r)} /></td>
                   <td className="px-3 py-2 font-bold whitespace-nowrap text-navy-900">
-                    {t != null ? kes(t) : "Price on request"}
+                    {t != null ? kes(t) : <>{kes(store.price(x, defaultMethod(x, store.view)).supplierKes)} <span className="text-[11px] font-normal text-slate-600">+ shipping</span></>}
                     {x.isSample && <span className="block text-[10px] font-normal text-gold-600">Sample price</span>}
                   </td>
                   <td className="px-3 py-2">

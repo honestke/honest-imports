@@ -19,7 +19,7 @@ const COND: Record<Condition, string> = {
 
 export function ProductCard({ p }: { p: Product }) {
   const kes = useMoney();
-  const { price, ships, carrier, settings, addToCart, toggleWishlist, wishlist, hydrated, retailer } = useStore();
+  const { price, ships, carrier, settings, view, addToCart, toggleWishlist, wishlist, hydrated, retailer } = useStore();
   const rt = retailer(p);
   const air = ships(p, "air") ? price(p, "air") : null;
   const sea = ships(p, "sea") ? price(p, "sea") : null;
@@ -62,10 +62,11 @@ export function ProductCard({ p }: { p: Product }) {
           </button>
         </div>
         <div className="mt-3 text-[16px] font-extrabold tracking-[-0.5px] text-navy-900 sm:text-[19px]">
-          {Number.isFinite(from) ? kes(from) : "Price on request"}
+          {Number.isFinite(from) ? kes(from) : kes(price(p, defaultMethod(p, view)).supplierKes)}
         </div>
         <div className="text-[10px] text-slate-500 sm:text-[11px]">
-          Est. landed · supplier {money(p.supplierPrice, p.currency)}
+          {Number.isFinite(from) ? "Est. landed" : "Item price + shipping & taxes"}
+          {p.isSample ? " · sample price" : ""} · supplier {money(p.supplierPrice, p.currency)}
           {p.availability !== "In Stock" && <> · <span className="font-semibold text-[#b54708]">{p.availability}</span></>}
         </div>
         <div className="my-[10px] mb-3 flex flex-wrap gap-1.5">

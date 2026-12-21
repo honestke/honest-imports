@@ -251,7 +251,7 @@ function MarketEditor({ m, update }: { m: MarketConfig; update: (fn: (m: MarketC
       ) : !p ? (
         <div className="rounded-lg bg-amber-50 p-3 text-amber-900">
           No delivery rates or import taxes entered for {m.name}. Customers there see product prices in {m.currency} and
-          &ldquo;Price on request&rdquo; for delivery.{" "}
+          the item price plus &ldquo;shipping &amp; import taxes&rdquo;, with no delivered price.{" "}
           <button type="button" className="font-semibold underline" onClick={() => upP({})}>Enter rates and taxes</button>
         </div>
       ) : (
@@ -321,7 +321,7 @@ function MarketEditor({ m, update }: { m: MarketConfig; update: (fn: (m: MarketC
             ) : (
               <>
                 <p className="text-slate-700">
-                  Delivered prices stay &ldquo;on request&rdquo; in {m.name} until you confirm these figures are the
+                  Delivered prices stay hidden in {m.name} until you confirm these figures are the
                   carriers&apos; own rates and {m.name}&apos;s current tax rules.
                 </p>
                 <button type="button" className="btn-primary mt-2 py-2" onClick={confirm}>

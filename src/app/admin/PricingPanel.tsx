@@ -86,7 +86,7 @@ export function PricingPanel() {
           <h3 className="font-bold text-navy-900">Carriers</h3>
           <p className="mt-1 text-[13px] text-slate-600">
             Air goes by DHL Express. Choose who carries sea shipments. Customers can only order by a method after you
-            confirm its rates below are that carrier&apos;s own. Until then the site shows &ldquo;Price on request&rdquo;.
+            confirm its rates below are that carrier&apos;s own. Until then the site shows the item price plus &ldquo;shipping &amp; import taxes&rdquo; instead of a delivered price.
           </p>
           <div className="mt-3 max-w-xs">
             <label className="label" htmlFor="sea-carrier">Sea carrier</label>

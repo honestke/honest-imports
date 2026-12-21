@@ -100,9 +100,9 @@ export default function PhonesPage() {
                 <div>
                   <div className="text-xs text-slate-500">Supplier price</div>
                   <div className="font-semibold">{money(p.supplierPrice, p.currency)}</div>
-                  <div className="mt-2 text-xs text-slate-500">Final delivered price ({carrier(m)}, est.)</div>
-                  <div className="text-2xl font-extrabold text-navy-900">{air ? kes(air.total) : "Price on request"}</div>
-                  <div className="text-xs text-slate-500">{air ? `${air.daysMin}–${air.daysMax} days` : "Shipping rates not set yet"}</div>
+                  <div className="mt-2 text-xs text-slate-500">{air ? `Final delivered price (${carrier(m)}, est.)` : `Item price${p.isSample ? " (sample)" : ""}`}</div>
+                  <div className="text-2xl font-extrabold text-navy-900">{air ? kes(air.total) : kes(price(p, "air").supplierKes)}</div>
+                  <div className="text-xs text-slate-500">{air ? `${air.daysMin}–${air.daysMax} days` : "+ shipping & import taxes, added in your quote"}</div>
                 </div>
                 <button className="btn-primary" onClick={() => addToCart(p.id, m)} disabled={p.availability === "Unavailable" || !air}>
                   Add to cart
