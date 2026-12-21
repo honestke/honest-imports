@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CAPABILITY_COLUMNS, CONNECTOR_MATRIX, type Allowed } from "@/lib/connectors";
 import { money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { useAdmin } from "./AdminContext";
@@ -215,6 +216,8 @@ export function Integrations() {
         </section>
       ))}
 
+      <CapabilityMatrix />
+
       <section className="card p-5 text-sm">
         <h3 className="font-bold text-navy-900">Back Market refurbished offers (manual)</h3>
         <p className="mt-1 text-slate-600">
@@ -242,6 +245,60 @@ export function Integrations() {
         </table>
       </section>
     </div>
+  );
+}
+
+const ALLOWED_TONE: Record<Allowed, string> = {
+  Yes: "bg-emerald-50 text-emerald-800",
+  Approval: "bg-amber-50 text-amber-800",
+  No: "bg-slate-100 text-slate-500",
+  "Not confirmed": "bg-sky-50 text-sky-800",
+};
+
+/** What each retailer permits, separate from what is built and from verification status. */
+function CapabilityMatrix() {
+  return (
+    <section className="card p-5 text-sm">
+      <h3 className="font-bold text-navy-900">Connector capability matrix</h3>
+      <p className="mt-1 text-slate-600">
+        What each retailer&apos;s own published terms allow. &ldquo;Approval&rdquo; means the retailer offers it only to partners it
+        approves. This is not a connection status: a retailer is connected only when its live test above passes. Researched
+        21 Dec 2026.
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[900px] text-xs">
+          <thead className="text-left text-slate-500">
+            <tr>
+              <th className="py-2 pr-2">Retailer</th>
+              {Object.values(CAPABILITY_COLUMNS).map((c) => (
+                <th key={c} className="px-1 py-2">{c}</th>
+              ))}
+              <th className="px-1 py-2">In our code</th>
+              <th className="py-2 pl-2">How access is obtained</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CONNECTOR_MATRIX.map((r) => (
+              <tr key={r.retailer} className="border-t align-top">
+                <td className="py-2 pr-2 font-semibold text-navy-900">{r.retailer}</td>
+                {(Object.keys(CAPABILITY_COLUMNS) as (keyof typeof CAPABILITY_COLUMNS)[]).map((k) => (
+                  <td key={k} className="px-1 py-2">
+                    <span className={`rounded px-1.5 py-0.5 font-semibold ${ALLOWED_TONE[r.allows[k]]}`}>{r.allows[k]}</span>
+                  </td>
+                ))}
+                <td className="px-1 py-2">{r.built}</td>
+                <td className="py-2 pl-2 text-slate-600">
+                  {r.route}{" "}
+                  {r.source && (
+                    <a href={r.source} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">Source</a>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
