@@ -223,18 +223,26 @@ export function ratesSet(s: Pick<PricingSettings, "seaCarrier" | "carrierRates">
   return !!r?.setAt && r.carrier === carrierName(s, m);
 }
 
-/** A product can be ordered by a method only if it fits and that carrier's rates are set. */
+/** Carrier is not suspended and collects from this origin. */
+export function carrierAvailable(s: Pick<PricingSettings, "seaCarrier" | "carrierQuality">, m: ShippingMethod, origin?: Country) {
+  const q = s.carrierQuality?.[carrierName(s, m)];
+  if (!q) return true;
+  if (q.suspended) return false;
+  return !origin || q.origins.includes(origin);
+}
+
+/** A product can be ordered by a method only if it fits, the carrier serves it and its rates are set. */
 export function ships(
-  s: Pick<PricingSettings, "seaCarrier" | "carrierRates">,
-  p: Pick<Product, "airEligible" | "seaEligible">,
+  s: Pick<PricingSettings, "seaCarrier" | "carrierRates" | "carrierQuality">,
+  p: Pick<Product, "airEligible" | "seaEligible"> & { country?: Country },
   m: ShippingMethod,
 ) {
-  return (m === "air" ? p.airEligible : p.seaEligible) && ratesSet(s, m);
+  return (m === "air" ? p.airEligible : p.seaEligible) && ratesSet(s, m) && carrierAvailable(s, m, p.country);
 }
 
 export function defaultMethod(
   p: Pick<Product, "airEligible" | "seaEligible">,
-  s?: Pick<PricingSettings, "seaCarrier" | "carrierRates">,
+  s?: Pick<PricingSettings, "seaCarrier" | "carrierRates" | "carrierQuality">,
 ): ShippingMethod {
   if (s) return ships(s, p, "air") || (!ships(s, p, "sea") && p.airEligible) ? "air" : "sea";
   return p.airEligible ? "air" : "sea";

@@ -14,7 +14,50 @@ export interface Shipment {
   ref: string;
   addedAt: string;
 }
-export type Condition = "Brand New" | "Open Box" | "Refurbished" | "Used";
+export type Condition =
+  | "Brand New"
+  | "Open Box"
+  | "Refurbished"
+  | "Certified Refurbished"
+  | "Manufacturer Refurbished"
+  | "Used";
+export const CONDITIONS: Condition[] = ["Brand New", "Open Box", "Certified Refurbished", "Manufacturer Refurbished", "Refurbished", "Used"];
+export const isRefurb = (c: Condition) => c === "Refurbished" || c === "Certified Refurbished" || c === "Manufacturer Refurbished";
+/** Condition filter values: "" any, "new", "refurb" (any refurbished grade), or an exact condition. */
+export const CONDITION_FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "Any condition" },
+  { value: "new", label: "Brand New" },
+  { value: "refurb", label: "Refurbished (all types)" },
+  { value: "Certified Refurbished", label: "Certified Refurbished" },
+  { value: "Manufacturer Refurbished", label: "Manufacturer Refurbished" },
+  { value: "Open Box", label: "Open Box" },
+  { value: "Used", label: "Used" },
+];
+export function matchesCondition(c: Condition, f: string) {
+  if (!f) return true;
+  if (f === "new") return c === "Brand New";
+  if (f === "refurb") return isRefurb(c);
+  return c === f;
+}
+
+/**
+ * Condition details as the seller states them. Anything missing is shown as
+ * "Not stated by seller", never guessed.
+ */
+export interface ConditionInfo {
+  /** New: sealed in original packaging, opened, or not stated. */
+  packaging?: string;
+  /** New: region/variant, e.g. "US model (A3256)". */
+  regionalModel?: string;
+  /** Refurbished: who refurbished it, if not the retailer. */
+  refurbisher?: string;
+  testing?: string;
+  batteryHealth?: string;
+  cosmetic?: string;
+  accessories?: string;
+  /** When staff compared the condition claims with the listing. */
+  checkedAt?: string;
+}
 export type Availability = "In Stock" | "Limited" | "On Request" | "Unavailable";
 export type VerificationLevel =
   | "Official Manufacturer"
@@ -48,6 +91,9 @@ export interface Product {
   condition: Condition;
   /** Supplier grade for refurbished/used stock, verbatim (e.g. Back Market "Excellent"). */
   grade?: string;
+  conditionInfo?: ConditionInfo;
+  /** Groups the same model across conditions and retailers for comparison, e.g. "iphone-17-pro-256". */
+  modelGroup?: string;
   country: Country;
   retailer: string;
   /** What kind of seller this is. Only displayed as "verified" if verifiedAt is set. */
@@ -117,6 +163,10 @@ export interface PricingSettings {
   seaCarrier?: SeaCarrier;
   /** A method is only offered once its rates are confirmed for the current carrier. */
   carrierRates?: Partial<Record<ShippingMethod, CarrierRates>>;
+  /** Assessment, coverage and suspension per logistics provider. */
+  carrierQuality?: Partial<Record<Carrier, import("./retailers").CarrierQuality>>;
+  /** The owner's own customer-protection terms, shown separately from retailer terms. Empty = not published. */
+  protectionPolicy?: string;
   insurancePct: number;
   vatPct: number;
   idfPct: number;
@@ -258,6 +308,13 @@ export interface OrderLine {
   qty: number;
   method: ShippingMethod;
   unitEstimate: number;
+  /** Snapshot at purchase, so later edits cannot change what the customer was shown. */
+  condition?: Condition;
+  grade?: string;
+  retailer?: string;
+  retailerStatus?: string;
+  returnSummary?: string;
+  carrier?: string;
 }
 
 export interface Order {
@@ -284,6 +341,8 @@ export interface Order {
   split?: MoneySplit;
   /** Manual buying from the retailer by staff. */
   procurement?: Procurement[];
+  /** When the customer confirmed they had read each item's return terms. */
+  returnTermsAcceptedAt?: string;
   /** Carrier waybills, booking or container numbers added by staff. */
   shipments?: Shipment[];
   events: TrackingEvent[];

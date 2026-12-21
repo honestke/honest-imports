@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConditionBadge, SampleTag } from "@/components/Badges";
+import { ConditionDetails, RetailerLink, RetailerStatusChip, ReturnLine, ReturnTerms, TrustLabels, checkReturn } from "@/components/Trust";
+import { isVerifiedStatus, type PublicRetailer } from "@/lib/retailers";
 import { CheckIcon, HeartIcon, InfoIcon, PinIcon, ShieldIcon, TruckIcon, UserIcon } from "@/components/Icons";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductGallery } from "@/components/ProductGallery";
@@ -40,6 +42,7 @@ export function ProductView({ id }: { id: string }) {
   // Product price in KSh and the exchange rate do not depend on shipping, so they show even before rates are set.
   const base = b ?? store.price(p, defaultMethod(p, s));
   const loved = store.hydrated && store.wishlist.includes(p.id);
+  const rt = store.retailer(p);
   const cat = store.categories.find((c) => c.id === p.category);
   const unavailable = p.availability === "Unavailable";
   const arrival = (x: PriceBreakdown) => arrivalWindow(x.daysMin, x.daysMax, now);
@@ -85,7 +88,8 @@ export function ProductView({ id }: { id: string }) {
             </div>
           )}
 
-          <ListingStatus p={p} />
+          <ListingStatus p={p} r={store.retailer(p)} />
+          <ConditionDetails p={p} />
 
           <div className="mt-5 rounded-2xl border border-slate-200 p-4">
             <div className="grid grid-cols-2 gap-3 text-sm">
@@ -223,13 +227,18 @@ export function ProductView({ id }: { id: string }) {
           </TrustCard>
           <TrustCard icon={UserIcon} title="Seller">
             <p>
-              <b>{p.retailer}</b> · {p.sellerType} · {countryName(p.country)}
+              <RetailerLink r={rt} name={p.retailer} /> · {p.sellerType} · {countryName(p.country)}
             </p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              <RetailerStatusChip status={rt?.status ?? "Not in network"} />
+              {rt && <TrustLabels r={rt} />}
+            </div>
             <p className="mt-2 text-slate-500">
-              {p.verifiedAt
-                ? `Our team checked this source and seller on ${fmtDate(p.verifiedAt)}.`
-                : "Not yet checked by our team. We verify the seller before placing your order and tell you if anything differs."}
+              {rt && isVerifiedStatus(rt.status)
+                ? `Retailer reviewed ${fmtDate(rt.lastVerifiedAt!)}; next review due ${fmtDate(rt.nextReviewAt!)}.`
+                : "This retailer has not completed our verification review. We check the seller and listing before placing your order and tell you if anything differs."}
             </p>
+            {rt?.conditions && <p className="mt-1 text-amber-800">Conditions: {rt.conditions}</p>}
             {p.sourceUrl && (
               <a href={p.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-brand hover:underline">
                 View on {p.retailer} ↗
@@ -237,11 +246,16 @@ export function ProductView({ id }: { id: string }) {
             )}
           </TrustCard>
           <TrustCard icon={TruckIcon} title="Returns">
+            <ReturnLine c={checkReturn(rt)} />
+            <a href="#returns" className="mt-2 inline-block text-xs font-semibold text-brand hover:underline">Full return &amp; refund terms ↓</a>
+          </TrustCard>
+          <TrustCard icon={TruckIcon} title="Shipping & tracking">
             <p>
-              Cross-border returns depend on {p.retailer}&apos;s policy and often aren&apos;t possible once an item has left{" "}
-              {countryName(p.country)}.
+              {[air && `${store.carrier("air")} (air)`, sea && `${store.carrier("sea")} (sea)`].filter(Boolean).join(" or ") || "No shipping option available yet"}
             </p>
-            <p className="mt-2 text-slate-500">We tell you the return terms for this item before you pay.</p>
+            <p className="mt-2 text-slate-500">
+              {b ? `Estimated delivery ${arrival(b)}. ` : ""}Tracked through our 11 stages; once shipped you also get the carrier&apos;s own tracking number.
+            </p>
           </TrustCard>
           {compatibility(p).map((c) => (
             <TrustCard key={c.title} icon={c.tone === "ok" ? CheckIcon : InfoIcon} title={c.title} tone={c.tone}>
@@ -253,10 +267,16 @@ export function ProductView({ id }: { id: string }) {
               <li>You approve the final total before we buy.</li>
               <li>M-Pesa payment is matched to your order number.</li>
               <li>Track 11 stages from purchase to your door.</li>
+              <li>Report a problem with evidence from your tracking page.</li>
             </ul>
           </TrustCard>
         </div>
+        <div id="returns" className="mt-4 scroll-mt-32 rounded-2xl border border-slate-200 bg-white p-5">
+          <ReturnTerms r={rt} retailerName={p.retailer} />
+        </div>
       </section>
+
+      <BuyingOptions p={p} />
 
       <section className="mt-12 grid gap-10 lg:grid-cols-2">
         <div>
@@ -299,12 +319,19 @@ function Option({ k, v }: { k: string; v: string }) {
 }
 
 /** Four separate statuses, so nothing reads as verified when it hasn't been. */
-function ListingStatus({ p }: { p: Product }) {
+function ListingStatus({ p, r }: { p: Product; r: PublicRetailer | undefined }) {
+  const retailerOk = !!r && isVerifiedStatus(r.status);
   const rows: { k: string; v: string; note: string; tone: "ok" | "wait" | "info" }[] = [
     { k: "Source", v: `${p.retailer} · ${p.sellerType}`, note: "Who sells it, as listed. Not a verification.", tone: "info" },
-    p.verifiedAt
-      ? { k: "Verification", v: `Verified ${fmtDate(p.verifiedAt)}`, note: "Our team checked the seller and listing.", tone: "ok" }
-      : { k: "Verification", v: "Not yet verified", note: "We check the seller and listing before buying.", tone: "wait" },
+    {
+      k: "Retailer",
+      v: r ? r.status : "Not yet reviewed",
+      note: retailerOk ? `Passed our retailer review ${fmtDate(r!.lastVerifiedAt!)}.` : "Has not completed our retailer verification.",
+      tone: retailerOk ? "ok" : "wait",
+    },
+    p.verifiedAt && retailerOk
+      ? { k: "Verification", v: `Listing verified ${fmtDate(p.verifiedAt)}`, note: "Our team checked this listing.", tone: "ok" }
+      : { k: "Verification", v: "Listing not yet verified", note: "We check the seller and listing before buying.", tone: "wait" },
     {
       k: "Availability",
       v: p.isSample ? `${p.availability} (sample data)` : `${p.availability} as of ${fmtDate(p.priceCheckedAt)}`,
@@ -532,6 +559,64 @@ function Compare({ p, others }: { p: Product; others: Product[] }) {
         {others.map((r) => (
           <ProductCard key={r.id} p={r} />
         ))}
+      </div>
+    </section>
+  );
+}
+
+/** The same model from other retailers and in other conditions, side by side. */
+function BuyingOptions({ p }: { p: Product }) {
+  const store = useStore();
+  const key = (x: Product) => (x.modelGroup || `${x.brand} ${x.name}`).trim().toLowerCase();
+  const options = store.products.filter((x) => key(x) === key(p) && !x.tags.includes("customer-import"));
+  if (options.length < 2) return null;
+  const price = (x: Product) => {
+    const m = [store.ships(x, "air") && "air", store.ships(x, "sea") && "sea"].filter(Boolean) as ("air" | "sea")[];
+    return m.length ? Math.min(...m.map((mm) => store.price(x, mm).total)) : null;
+  };
+  return (
+    <section className="mt-12">
+      <h2 className="h-section mb-1 text-[24px]">Other ways to buy this model</h2>
+      <p className="mb-4 text-sm text-slate-500">
+        Each option is a separate listing with its own condition, seller, warranty and return terms. A lower price isn&apos;t
+        automatically the better deal.
+      </p>
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <table className="w-full min-w-[720px] text-[13px]">
+          <thead className="bg-navy-50 text-left text-xs text-slate-500">
+            <tr>
+              {["Condition", "Retailer", "Warranty", "Returns", "Delivered price", ""].map((h) => (
+                <th key={h} className="px-3 py-2 font-semibold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {options.map((x) => {
+              const r = store.retailer(x);
+              const t = price(x);
+              return (
+                <tr key={x.id} className={x.id === p.id ? "bg-[#eef3ff] dark:bg-[#15244a]" : ""}>
+                  <td className="px-3 py-2">
+                    <ConditionBadge c={x.condition} /> {x.grade && <span className="text-xs text-slate-600">{x.grade}</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    {x.retailer} ({x.country})
+                    <div className="mt-0.5"><RetailerStatusChip status={r?.status ?? "Not in network"} /></div>
+                  </td>
+                  <td className="px-3 py-2 text-slate-700">{x.warranty || "Not stated"}</td>
+                  <td className="px-3 py-2"><ReturnLine c={checkReturn(r)} /></td>
+                  <td className="px-3 py-2 font-bold whitespace-nowrap text-navy-900">
+                    {t != null ? kes(t) : "Price on request"}
+                    {x.isSample && <span className="block text-[10px] font-normal text-gold-600">Sample price</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    {x.id === p.id ? <span className="text-xs text-slate-500">Viewing</span> : <Link href={`/product/${x.id}`} className="text-xs font-semibold text-brand hover:underline">View</Link>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );

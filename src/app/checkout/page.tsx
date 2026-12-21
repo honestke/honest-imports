@@ -4,6 +4,8 @@ import Link from "next/link";
 import { CheckIcon } from "@/components/Icons";
 import { useRef, useState } from "react";
 import { Summary, useCartTotals } from "@/components/CartTotals";
+import { ConditionBadge } from "@/components/Badges";
+import { RetailerStatusChip, ReturnLine, checkReturn } from "@/components/Trust";
 import { KENYA_COUNTIES } from "@/data/counties";
 import { kes } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
@@ -28,6 +30,7 @@ export default function CheckoutPage() {
   const [pay, setPay] = useState<Pay>({ state: "idle" });
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [termsOk, setTermsOk] = useState(false);
   // One key per checkout visit: a double-click or retry returns the same order.
   const idem = useRef<string | null>(null);
   const f = (k: keyof typeof form) => ({
@@ -70,6 +73,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           customer: form,
           items: t.lines.map((l) => ({ productId: l.p.id, qty: l.item.qty, method: l.method })),
+          acceptedReturnTerms: termsOk,
         }),
       });
       const j = await res.json();
@@ -208,6 +212,35 @@ export default function CheckoutPage() {
             </ul>
             <Link href="/cart" className="mt-2 inline-block text-xs font-semibold text-navy-700 hover:underline">Change shipping in cart</Link>
           </div>
+          <div className="card p-5">
+            <h2 className="font-bold text-navy-900">Return terms check</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Returns are set by each retailer, not by HONEST IMPORTS. Check each item before you pay.
+            </p>
+            <ul className="mt-3 space-y-3 text-sm">
+              {t.lines.map((l) => {
+                const r = store.retailer(l.p);
+                return (
+                  <li key={l.p.id} className="rounded-lg border border-slate-200 p-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <b className="text-navy-900">{l.p.name}</b>
+                      <ConditionBadge c={l.p.condition} />
+                      {l.p.grade && <span className="text-xs text-slate-600">Grade: {l.p.grade}</span>}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                      {l.p.retailer} <RetailerStatusChip status={r?.status ?? "Not in network"} />
+                    </div>
+                    <div className="mt-1.5 text-[13px]"><ReturnLine c={checkReturn(r)} /></div>
+                    <Link href={`/product/${l.p.id}#returns`} className="text-xs font-semibold text-brand hover:underline">Full terms</Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <label className="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={termsOk} onChange={(e) => setTermsOk(e.target.checked)} required />
+              <span>I have read the return terms for each item and understand they are the retailer&apos;s terms.</span>
+            </label>
+          </div>
         </div>
         <aside className="card h-fit p-5 lg:sticky lg:top-36">
           <h2 className="mb-4 font-bold text-navy-900">Order summary</h2>
@@ -216,7 +249,7 @@ export default function CheckoutPage() {
             Payment: M-Pesa
           </div>
           {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || t.pending > 0 || checking}>{checking ? "Placing order…" : "Place order"}</button>
+          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || t.pending > 0 || !termsOk || checking}>{checking ? "Placing order…" : "Place order"}</button>
           <p className="mt-3 text-[11px] text-slate-500">
             By placing an order you agree that the total is an estimate. We confirm final charges
             before purchasing from the retailer.

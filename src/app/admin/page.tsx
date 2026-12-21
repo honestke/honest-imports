@@ -12,8 +12,10 @@ import { BuyingQueue } from "./BuyingQueue";
 import { Integrations } from "./Integrations";
 import { PricingPanel } from "./PricingPanel";
 import { ProductEditor, blankProduct } from "./ProductEditor";
+import { RetailerNetwork } from "./RetailerNetwork";
+import { Cases } from "./Cases";
 
-const TABS = ["Overview", "Products", "Pricing", "Orders", "Buying queue", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+const TABS = ["Overview", "Products", "Pricing", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
 
 const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
@@ -446,6 +448,8 @@ export default function AdminPage() {
             {tab === "Pricing" && <PricingPanel />}
             {tab === "Orders" && <Orders />}
             {tab === "Buying queue" && <BuyingQueue />}
+            {tab === "Verified Retailer Network" && <RetailerNetwork />}
+            {tab === "Protection cases" && <Cases />}
             {tab === "Retailer integrations" && <Integrations />}
             {tab === "Customers" && <Customers />}
             {tab === "Requests" && <Requests />}

@@ -2,6 +2,8 @@ import "server-only";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
 import { DEFAULT_SETTINGS } from "@/lib/pricing";
+import { SEED_RETAILERS } from "@/data/retailers";
+import { toPublic, type PublicRetailer, type RetailerRecord } from "@/lib/retailers";
 import type { PricingSettings, Product } from "@/lib/types";
 
 /**
@@ -69,6 +71,27 @@ const SCHEMA = [
      id text PRIMARY KEY,
      created_at timestamptz NOT NULL DEFAULT now(),
      data jsonb NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS retailers (
+     id text PRIMARY KEY,
+     status text NOT NULL,
+     data jsonb NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS cases (
+     id text PRIMARY KEY,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     order_id text NOT NULL REFERENCES orders(id),
+     status text NOT NULL,
+     data jsonb NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS cases_order_idx ON cases (order_id)`,
+  `CREATE TABLE IF NOT EXISTS case_files (
+     id bigserial PRIMARY KEY,
+     case_id text NOT NULL REFERENCES cases(id),
+     name text NOT NULL,
+     mime text NOT NULL,
+     size integer NOT NULL,
+     bytes bytea NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS audit_log (
      id bigserial PRIMARY KEY,
      at timestamptz NOT NULL DEFAULT now(),
@@ -88,6 +111,9 @@ export function ensureDb() {
     for (const stmt of SCHEMA) await sql.query(stmt);
     await sql.query(`INSERT INTO settings (id, data) VALUES (1, $1) ON CONFLICT (id) DO NOTHING`, [JSON.stringify(DEFAULT_SETTINGS)]);
     await sql.query(`INSERT INTO categories (id, data) VALUES (1, $1) ON CONFLICT (id) DO NOTHING`, [JSON.stringify(CATEGORIES)]);
+    for (const r of SEED_RETAILERS) {
+      await sql.query(`INSERT INTO retailers (id, status, data) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`, [r.id, r.status, JSON.stringify(r)]);
+    }
     const [{ n }] = (await sql.query(`SELECT count(*)::int AS n FROM products`)) as { n: number }[];
     if (n === 0) {
       for (const p of SAMPLE_PRODUCTS) {
@@ -135,4 +161,16 @@ export async function getProductsById(ids: string[]): Promise<Map<string, Produc
   await ensureDb();
   const rows = (await db().query(`SELECT data FROM products WHERE id = ANY($1)`, [ids])) as { data: Product }[];
   return new Map(rows.map((r) => [r.data.id, r.data]));
+}
+
+/* ---------- retailers ---------- */
+
+export async function getRetailers(): Promise<RetailerRecord[]> {
+  await ensureDb();
+  const rows = (await db().query(`SELECT data FROM retailers ORDER BY data->>'name'`)) as { data: RetailerRecord }[];
+  return rows.map((r) => r.data);
+}
+
+export async function getPublicRetailers(now: number): Promise<PublicRetailer[]> {
+  return (await getRetailers()).map((r) => toPublic(r, now));
 }

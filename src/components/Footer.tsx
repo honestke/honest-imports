@@ -18,6 +18,8 @@ const cols: { title: string; links: [string, string][] }[] = [
       ["/#how", "How it works"],
       ["/#faq", "Shipping options & FAQs"],
       ["/track", "Order tracking"],
+      ["/retailers", "Retailer network"],
+      ["/protection", "Customer protection"],
       ["/request", "Request a product"],
       ["/contact", "Contact us"],
     ],

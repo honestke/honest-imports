@@ -107,6 +107,12 @@ export function PricingPanel() {
         ))}
 
         <section className="card p-5">
+          <h3 className="font-bold text-navy-900">Your customer protection terms</h3>
+          <p className="mt-1 text-[13px] text-slate-600">Shown on product pages, at checkout and on the protection page, kept separate from each retailer&apos;s own terms. Leave empty until you have decided them; customers then see &ldquo;not published yet&rdquo;.</p>
+          <textarea aria-label="Customer protection terms" className="input mt-2" rows={4} value={s.protectionPolicy ?? ""} onChange={(e) => up({ protectionPolicy: e.target.value })} />
+        </section>
+
+        <section className="card p-5">
           <h3 className="font-bold text-navy-900">Taxes &amp; levies</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <Num label="VAT" suffix="%" value={s.vatPct} onChange={(v) => up({ vatPct: v })} />

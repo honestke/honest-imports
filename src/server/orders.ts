@@ -1,9 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { priceProduct, ships } from "@/lib/pricing";
+import { carrierName, priceProduct, ships } from "@/lib/pricing";
+import { BLOCKED_STATUSES, retailerFor, returnSummary, toPublic } from "@/lib/retailers";
 import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
-import { audit, db, ensureDb, getProductsById, getSettings } from "./db";
+import { audit, db, ensureDb, getProductsById, getRetailers, getSettings } from "./db";
 import { getPlugin, isEnabled } from "./suppliers/registry";
 
 export class OrderError extends Error {
@@ -27,6 +28,8 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice
 export interface NewOrderInput {
   items: { productId: string; qty: number; method: ShippingMethod }[];
   customer: Order["customer"];
+  /** Customer ticked that they read each item's return terms. */
+  acceptedReturnTerms?: boolean;
 }
 
 type Recheck = { productId: string; name: string; status: "changed" | "gone"; from?: number; to?: number; currency: string };
@@ -77,22 +80,28 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
   if (!customer.name || !customer.address || !customer.town || !customer.county) throw new OrderError("Please complete your name and delivery address.");
   if (!normalisePhone(customer.phone)) throw new OrderError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new OrderError("Enter a valid email address.");
+  if (input.acceptedReturnTerms !== true) throw new OrderError("Please confirm you have read the return terms for each item.");
 
   // validate items
   const items = (input.items ?? []).slice(0, 30).filter((i) => i && typeof i.productId === "string");
   if (!items.length) throw new OrderError("Your bag is empty.");
   const products = await getProductsById(items.map((i) => i.productId));
   const settings = await getSettings();
+  const now = Date.now();
+  const network = (await getRetailers()).map((r) => toPublic(r, now));
 
   const lines = items.map((i) => {
     const p = products.get(i.productId);
     if (!p) throw new OrderError("An item in your bag is no longer in our catalogue. Please remove it.", 409);
     if (p.availability === "Unavailable") throw new OrderError(`${p.name} is currently unavailable.`, 409);
+    const retailer = retailerFor(network, p);
+    if (retailer && BLOCKED_STATUSES.includes(retailer.status))
+      throw new OrderError(`We are not buying from ${retailer.name} at the moment, so ${p.name} can't be ordered. Please remove it.`, 409);
     const qty = Math.max(1, Math.min(10, Math.floor(Number(i.qty) || 1)));
     const can = (m: ShippingMethod) => ships(settings, p, m);
     const method: ShippingMethod | null = i.method === "air" && can("air") ? "air" : i.method === "sea" && can("sea") ? "sea" : can("air") ? "air" : can("sea") ? "sea" : null;
     if (!method) throw new OrderError(`We can't ship ${p.name} yet because our shipping rates for it aren't set. Please remove it or ask us for a quote.`, 409);
-    return { p, qty, method };
+    return { p, qty, method, retailer };
   });
 
   const { moved, checked } = await recheckLive(lines.map((l) => l.p));
@@ -115,7 +124,20 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     id: newOrderId(),
     createdAt: at,
     customer,
-    lines: priced.map((l) => ({ productId: l.p.id, name: l.p.name, qty: l.qty, method: l.method, unitEstimate: l.b.total })),
+    lines: priced.map((l) => ({
+      productId: l.p.id,
+      name: l.p.name,
+      qty: l.qty,
+      method: l.method,
+      unitEstimate: l.b.total,
+      condition: l.p.condition,
+      grade: l.p.grade,
+      retailer: l.p.retailer,
+      retailerStatus: l.retailer?.status ?? "Not in retailer network",
+      returnSummary: returnSummary(l.retailer),
+      carrier: carrierName(settings, l.method),
+    })),
+    returnTermsAcceptedAt: at,
     total: split.totalKes,
     payment: { method: "M-Pesa", status: "Awaiting payment" },
     split,

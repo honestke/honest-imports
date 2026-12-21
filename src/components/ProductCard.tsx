@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { defaultMethod, kes, money } from "@/lib/pricing";
+import { isVerifiedStatus } from "@/lib/retailers";
 import { useStore } from "@/lib/store";
 import type { Condition, Product } from "@/lib/types";
 import { HeartIcon, PlaneIcon, ShipIcon } from "./Icons";
@@ -11,11 +12,14 @@ const COND: Record<Condition, string> = {
   "Brand New": "bg-[#e7f8ef] text-[#087443]",
   "Open Box": "bg-[#e0f2fe] text-[#0369a1]",
   Refurbished: "bg-[#fef3c7] text-[#92400e]",
+  "Certified Refurbished": "bg-[#fef3c7] text-[#92400e]",
+  "Manufacturer Refurbished": "bg-[#fef3c7] text-[#92400e]",
   Used: "bg-[#eef0f3] text-[#475467]",
 };
 
 export function ProductCard({ p }: { p: Product }) {
-  const { price, ships, carrier, settings, addToCart, toggleWishlist, wishlist, hydrated } = useStore();
+  const { price, ships, carrier, settings, addToCart, toggleWishlist, wishlist, hydrated, retailer } = useStore();
+  const rt = retailer(p);
   const air = ships(p, "air") ? price(p, "air") : null;
   const sea = ships(p, "sea") ? price(p, "sea") : null;
   const from = Math.min(air?.total ?? Infinity, sea?.total ?? Infinity);
@@ -31,6 +35,11 @@ export function ProductCard({ p }: { p: Product }) {
         <span className={`absolute top-3 right-3 rounded-full px-2 py-[5px] text-[10px] font-bold ${COND[p.condition]}`}>{p.condition}</span>
       </Link>
       <div className="p-[11px] sm:p-[15px]">
+        <div className="mb-1 truncate text-[10px] text-slate-500 sm:text-[11px]">
+          {p.retailer}
+          {rt && isVerifiedStatus(rt.status) ? <span className="ml-1 font-semibold text-navy-900">· Verified retailer</span> : <span className="ml-1">· retailer not yet verified</span>}
+          {p.grade && <span className="ml-1">· {p.grade}</span>}
+        </div>
         <h3 className="mb-[7px] line-clamp-2 min-h-[34px] text-xs leading-[1.35] font-bold sm:min-h-[38px] sm:text-sm">
           <Link href={`/product/${p.id}`} className="text-navy-900 hover:text-brand">
             {p.name}
@@ -79,7 +88,8 @@ export function ProductCard({ p }: { p: Product }) {
           </Link>
           <button
             className="flex-1 rounded-[9px] bg-brand px-2 py-[9px] text-[11px] font-bold text-[#fff] hover:bg-brand-dark disabled:opacity-50"
-            disabled={p.availability === "Unavailable"}
+            disabled={p.availability === "Unavailable" || (!air && !sea)}
+            title={!air && !sea ? "Shipping rates not set yet" : undefined}
             onClick={() => addToCart(p.id, defaultMethod(p, settings))}
           >
             Add to bag

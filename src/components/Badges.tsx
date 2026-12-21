@@ -5,6 +5,8 @@ const COND: Record<Condition, string> = {
   "Brand New": "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
   "Open Box": "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
   Refurbished: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+  "Certified Refurbished": "bg-amber-50 text-amber-800 ring-1 ring-amber-300",
+  "Manufacturer Refurbished": "bg-amber-50 text-amber-800 ring-1 ring-amber-300",
   Used: "bg-slate-100 text-slate-700 ring-1 ring-slate-300",
 };
 
@@ -28,9 +30,12 @@ export const AvailabilityText = ({ a }: { a: Availability }) => (
   <span className={`text-xs font-semibold ${AVAIL[a]}`}>● {a}</span>
 );
 
-/** The verified badge appears only when an administrator has recorded a check. */
-export function VerificationBadge({ p, full = false }: { p: Product; full?: boolean }) {
-  if (p.verifiedAt) {
+/**
+ * The verified badge needs both a completed retailer review (status passed in)
+ * and an administrator's check of this listing.
+ */
+export function VerificationBadge({ p, full = false, retailerVerified = false }: { p: Product; full?: boolean; retailerVerified?: boolean }) {
+  if (p.verifiedAt && retailerVerified) {
     return (
       <span className="chip bg-navy-900 text-white" title={`Source and seller checked ${p.verifiedAt}`}>
         <ShieldIcon width={12} height={12} /> Verified · {p.sellerType}

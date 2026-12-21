@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { LiveRetailerSearch } from "@/components/LiveRetailerSearch";
 import { ProductGrid } from "@/components/ProductCard";
 import { useStore } from "@/lib/store";
-import type { Product } from "@/lib/types";
+import { CONDITION_FILTERS, matchesCondition, type Product } from "@/lib/types";
 
 type Filters = {
   q: string;
@@ -22,7 +22,6 @@ type Filters = {
   sort: string;
 };
 
-const CONDITIONS = ["Brand New", "Open Box", "Refurbished", "Used"];
 const AVAILS = ["In Stock", "Limited", "On Request", "Unavailable"];
 
 function Inner({ init }: { init: Filters }) {
@@ -52,11 +51,9 @@ function Inner({ init }: { init: Filters }) {
       if (f.sub && p.subcategory !== f.sub) return false;
       if (f.brand && p.brand !== f.brand) return false;
       if (country && p.country !== country) return false;
-      if (f.condition === "new" && p.condition !== "Brand New") return false;
-      if (f.condition === "refurb" && p.condition === "Brand New") return false;
-      if (CONDITIONS.includes(f.condition) && p.condition !== f.condition) return false;
+      if (!matchesCondition(p.condition, f.condition)) return false;
       if (f.ship === "air" && !ships(p, "air")) return false;
-      if (f.ship === "sea" && !p.seaEligible) return false;
+      if (f.ship === "sea" && !ships(p, "sea")) return false;
       if (f.avail && p.availability !== f.avail) return false;
       if (f.tag && !p.tags.includes(f.tag)) return false;
       const c = cheapest(p);
@@ -145,10 +142,7 @@ function Inner({ init }: { init: Filters }) {
           <div>
             <label className="label" htmlFor="f-cond">Condition</label>
             <select id="f-cond" className={sel} value={f.condition} onChange={upd("condition")}>
-              <option value="">Any condition</option>
-              <option value="new">New only</option>
-              <option value="refurb">Refurbished, open box or used</option>
-              {CONDITIONS.map((c) => <option key={c}>{c}</option>)}
+              {CONDITION_FILTERS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </div>
           <div>

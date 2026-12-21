@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import type { Availability, Condition, CustomsClass, Product, VerificationLevel } from "@/lib/types";
+import { CONDITIONS, type Availability, type Condition, type ConditionInfo, type CustomsClass, type Product, type VerificationLevel } from "@/lib/types";
 
 export const blankProduct = (): Product => ({
   id: "",
@@ -87,16 +87,38 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
           <div>
             <label className="label" htmlFor="pe-cond">Condition</label>
             <select id="pe-cond" className="input" value={p.condition} onChange={(e) => up("condition", e.target.value as Condition)}>
-              {["Brand New", "Open Box", "Refurbished", "Used"].map((c) => <option key={c}>{c}</option>)}
+              {CONDITIONS.map((c) => <option key={c}>{c}</option>)}
             </select>
           </div>
-          {(p.condition === "Refurbished" || p.condition === "Used") && (
+          {p.condition !== "Brand New" && (
             <div>
               <label className="label" htmlFor="pe-grade">Supplier grade (as the supplier states it)</label>
               <input id="pe-grade" className="input" list="pe-grades" value={p.grade ?? ""} placeholder="e.g. Excellent" onChange={(e) => up("grade", e.target.value || undefined)} />
               <datalist id="pe-grades">{["Excellent", "Very Good", "Good", "Fair", "Grade A", "Grade B", "Grade C"].map((g) => <option key={g} value={g} />)}</datalist>
             </div>
           )}
+          <fieldset className="sm:col-span-2 rounded-lg border border-slate-200 p-3">
+            <legend className="px-1 text-xs font-bold text-slate-600">Condition details, as the seller states them (leave blank if not stated)</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(p.condition === "Brand New"
+                ? ([["packaging", "Packaging (e.g. sealed in original box)"], ["regionalModel", "Regional model / variant"]] as const)
+                : ([["refurbisher", "Refurbisher (if not the retailer)"], ["testing", "Testing done"], ["batteryHealth", "Battery health"], ["cosmetic", "Cosmetic condition"], ["accessories", "Included accessories"]] as const)
+              ).map(([k, label]) => (
+                <div key={k}>
+                  <label className="label" htmlFor={`pe-ci-${k}`}>{label}</label>
+                  <input id={`pe-ci-${k}`} className="input py-2" value={p.conditionInfo?.[k as keyof ConditionInfo] ?? ""} onChange={(e) => up("conditionInfo", { ...p.conditionInfo, [k]: e.target.value || undefined })} />
+                </div>
+              ))}
+              <label className="flex items-center gap-2 text-xs sm:col-span-2">
+                <input type="checkbox" checked={!!p.conditionInfo?.checkedAt} onChange={(e) => up("conditionInfo", { ...p.conditionInfo, checkedAt: e.target.checked ? new Date().toISOString() : undefined })} />
+                I compared these details with the retailer&apos;s listing
+              </label>
+            </div>
+          </fieldset>
+          <div>
+            <label className="label" htmlFor="pe-group">Model group (for comparing options)</label>
+            <input id="pe-group" className="input" value={p.modelGroup ?? ""} placeholder="e.g. iphone-17-pro-256" onChange={(e) => up("modelGroup", e.target.value.trim().toLowerCase() || undefined)} />
+          </div>
           <div>
             <label className="label" htmlFor="pe-avail">Availability</label>
             <select id="pe-avail" className="input" value={p.availability} onChange={(e) => up("availability", e.target.value as Availability)}>

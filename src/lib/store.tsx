@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
+import { SEED_RETAILERS } from "@/data/retailers";
+import { retailerFor, toPublic, type PublicRetailer } from "./retailers";
 import { DEFAULT_SETTINGS, priceProduct, ships, carrierName } from "./pricing";
 import type {
   Account,
@@ -38,6 +40,8 @@ interface State {
   products: Product[];
   categories: Category[];
   settings: PricingSettings;
+  /** Public view of the retailer network, from the database. */
+  retailers: PublicRetailer[];
   cart: CartItem[];
   wishlist: string[];
   orders: Order[];
@@ -53,6 +57,7 @@ const initial: State = {
   products: SAMPLE_PRODUCTS,
   categories: CATEGORIES,
   settings: DEFAULT_SETTINGS,
+  retailers: SEED_RETAILERS.map((r) => toPublic(r, 0)),
   cart: [],
   wishlist: [],
   orders: [],
@@ -95,6 +100,8 @@ interface Ctx extends State {
   ships: (p: Product, m: ShippingMethod) => boolean;
   /** Carrier name for a method, e.g. "DHL Express" or "Maersk". */
   carrier: (m: ShippingMethod) => string;
+  /** The network record behind a product's listed retailer, if there is one. */
+  retailer: (p: Product) => PublicRetailer | undefined;
   resetDemo: () => void;
   toast: string | null;
   notify: (msg: string) => void;
@@ -115,7 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const r = await fetch("/api/catalog", { cache: "no-store" });
       const j = await r.json();
       if (!j.ok) return;
-      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings } }));
+      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings }, retailers: j.retailers ?? s.retailers }));
       setCatalogSource("server");
     } catch {
       /* offline: keep the cached copy */
@@ -190,6 +197,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       price: (p, m) => priceProduct(state.settings, p, m),
       ships: (p, m) => ships(state.settings, p, m),
       carrier: (m) => carrierName(state.settings, m),
+      retailer: (p) => retailerFor(state.retailers, p),
       resetDemo: () => {
         localStorage.removeItem(KEY);
         setState(initial);

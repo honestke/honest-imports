@@ -5,6 +5,8 @@ import { useState } from "react";
 import { ConditionBadge, Flag, SampleTag, VerificationBadge } from "@/components/Badges";
 import { ProductArt } from "@/components/ProductArt";
 import { defaultMethod, kes, money } from "@/lib/pricing";
+import { isVerifiedStatus } from "@/lib/retailers";
+import { CONDITION_FILTERS, matchesCondition } from "@/lib/types";
 import { useStore } from "@/lib/store";
 
 const LEVELS = [
@@ -15,7 +17,7 @@ const LEVELS = [
 ];
 
 export default function PhonesPage() {
-  const { products, source, price, addToCart, settings, ships, carrier } = useStore();
+  const { products, source, price, addToCart, settings, ships, carrier, retailer } = useStore();
   const [brand, setBrand] = useState("");
   const [cond, setCond] = useState("");
   const phones = products.filter(
@@ -23,7 +25,7 @@ export default function PhonesPage() {
       p.category === "phones" &&
       (source === "ALL" || p.country === source) &&
       (!brand || p.brand === brand) &&
-      (!cond || p.condition === cond),
+      matchesCondition(p.condition, cond),
   );
   const brands = [...new Set(products.filter((p) => p.category === "phones").map((p) => p.brand))];
 
@@ -54,8 +56,7 @@ export default function PhonesPage() {
           {brands.map((b) => <option key={b}>{b}</option>)}
         </select>
         <select aria-label="Condition" className="input w-auto py-2" value={cond} onChange={(e) => setCond(e.target.value)}>
-          <option value="">All conditions</option>
-          {["Brand New", "Open Box", "Refurbished", "Used"].map((c) => <option key={c}>{c}</option>)}
+          {CONDITION_FILTERS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
       </div>
 
@@ -72,7 +73,7 @@ export default function PhonesPage() {
                 <div className="flex flex-wrap gap-1">
                   <ConditionBadge c={p.condition} />
                   <Flag c={p.country} />
-                  <VerificationBadge p={p} full />
+                  <VerificationBadge p={p} full retailerVerified={!!retailer(p) && isVerifiedStatus(retailer(p)!.status)} />
                   {p.isSample && <SampleTag />}
                 </div>
                 <Link href={`/product/${p.id}`} className="mt-2 block text-lg font-bold text-navy-900 hover:underline">

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Tracker } from "@/components/Tracker";
+import { ProtectionPanel } from "./ProtectionPanel";
 import { kes, trackingUrl } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
@@ -18,6 +19,7 @@ export function TrackView() {
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [usedPhone, setUsedPhone] = useState("");
 
   async function lookup(id: string, ph: string) {
     setBusy(true);
@@ -31,6 +33,7 @@ export function TrackView() {
         return;
       }
       setOrder(j.order);
+      setUsedPhone(ph);
       // keep the customer's own copy current
       store.set("orders", (os) => (os.some((o) => o.id === j.order.id) ? os.map((o) => (o.id === j.order.id ? { ...o, ...j.order } : o)) : os));
     } catch {
@@ -119,6 +122,7 @@ export function TrackView() {
           </aside>
         </div>
       )}
+      {order && usedPhone && <ProtectionPanel key={order.id} order={order} phone={usedPhone} />}
     </div>
   );
 }

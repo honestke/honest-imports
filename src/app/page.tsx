@@ -11,7 +11,7 @@ import { ProductGrid } from "@/components/ProductCard";
 import { RouteGlobe } from "@/components/RouteGlobe";
 import { kes, ratesSet } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
-import type { Product } from "@/lib/types";
+import { matchesCondition, type Product } from "@/lib/types";
 
 const CATS = [
   { id: "All", label: "All products", photo: PHOTOS.warehouse.id },
@@ -67,7 +67,7 @@ export default function Home() {
   const { products, price, settings, ships, carrier } = useStore();
   const [cat, setCat] = useState("All");
   const [origin, setOrigin] = useState<"All" | "US" | "UK">("All");
-  const [newOnly, setNewOnly] = useState(false);
+  const [cond, setCond] = useState("");
   const [sort, setSort] = useState("featured");
   const [url, setUrl] = useState("");
   const [faqOpen, setFaqOpen] = useState<number | null>(0);
@@ -82,7 +82,7 @@ export default function Home() {
         p.availability !== "Unavailable" &&
         (cat === "All" || p.category === cat) &&
         (origin === "All" || p.country === origin) &&
-        (!newOnly || p.condition === "Brand New"),
+        matchesCondition(p.condition, cond),
     );
     if (cat === "All" && sort === "featured") {
       r = [...r].sort((a, b) => Number(b.tags.includes("trending")) - Number(a.tags.includes("trending")));
@@ -91,12 +91,12 @@ export default function Home() {
     if (sort === "high") r = [...r].sort((a, b) => cheapest(b) - cheapest(a));
     return r;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cheapest derives from price
-  }, [products, cat, origin, newOnly, sort, price]);
+  }, [products, cat, origin, cond, sort, price]);
 
   const shopHref = `/shop?${new URLSearchParams({
     ...(cat !== "All" ? { cat } : {}),
     ...(origin !== "All" ? { country: origin } : {}),
-    ...(newOnly ? { condition: "new" } : {}),
+    ...(cond ? { condition: cond } : {}),
     ...(sort !== "featured" ? { sort } : {}),
   })}`;
 
@@ -211,9 +211,15 @@ export default function Home() {
                 {o === "All" ? "All origins" : o === "US" ? "United States" : "United Kingdom"}
               </button>
             ))}
-            <button onClick={() => setNewOnly((v) => !v)} aria-pressed={newOnly} className={`pill ${newOnly ? "pill-active" : ""}`}>
-              Brand new
-            </button>
+            {[
+              { v: "", l: "Any condition" },
+              { v: "new", l: "Brand new" },
+              { v: "refurb", l: "Refurbished" },
+            ].map((c) => (
+              <button key={c.l} onClick={() => setCond(c.v)} aria-pressed={cond === c.v} className={`pill ${cond === c.v ? "pill-active" : ""}`}>
+                {c.l}
+              </button>
+            ))}
           </div>
           <select
             aria-label="Sort products"
