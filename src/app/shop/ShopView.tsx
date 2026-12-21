@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { LiveRetailerSearch } from "@/components/LiveRetailerSearch";
 import { ProductGrid } from "@/components/ProductCard";
 import { useStore } from "@/lib/store";
-import { CONDITION_FILTERS, matchesCondition, type Product } from "@/lib/types";
+import { CONDITION_FILTERS, matchesCondition, type Product, availabilityLabel, type Availability } from "@/lib/types";
 
 type Filters = {
   q: string;
@@ -157,7 +157,7 @@ function Inner({ init }: { init: Filters }) {
             <label className="label" htmlFor="f-avail">Availability</label>
             <select id="f-avail" className={sel} value={f.avail} onChange={upd("avail")}>
               <option value="">Any</option>
-              {AVAILS.map((a) => <option key={a}>{a}</option>)}
+              {AVAILS.map((a) => <option key={a} value={a}>{availabilityLabel(a as Availability)}</option>)}
             </select>
           </div>
           <button

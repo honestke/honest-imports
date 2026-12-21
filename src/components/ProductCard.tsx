@@ -4,7 +4,7 @@ import Link from "next/link";
 import { defaultMethod, money } from "@/lib/pricing";
 import { isVerifiedStatus } from "@/lib/retailers";
 import { useStore, useMoney } from "@/lib/store";
-import type { Condition, Product } from "@/lib/types";
+import { type Condition, type Product, availabilityLabel } from "@/lib/types";
 import { HeartIcon, PlaneIcon, ShipIcon } from "./Icons";
 import { ProductArt } from "./ProductArt";
 
@@ -67,7 +67,7 @@ export function ProductCard({ p }: { p: Product }) {
         <div className="text-[10px] text-slate-500 sm:text-[11px]">
           {Number.isFinite(from) ? "Est. landed" : "Item price + shipping & taxes"}
           {p.isSample ? " · sample price" : ""} · supplier {money(p.supplierPrice, p.currency)}
-          {p.availability !== "In Stock" && <> · <span className="font-semibold text-[#b54708]">{p.availability}</span></>}
+          {p.availability !== "In Stock" && <> · <span className="font-semibold text-[#b54708]">{availabilityLabel(p.availability)}</span></>}
         </div>
         <div className="my-[10px] mb-3 flex flex-wrap gap-1.5">
           {air && (

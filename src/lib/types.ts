@@ -59,6 +59,8 @@ export interface ConditionInfo {
   checkedAt?: string;
 }
 export type Availability = "In Stock" | "Limited" | "On Request" | "Unavailable";
+/** Customer-facing wording. "On Request" is stored, but customers see that the stock is unconfirmed. */
+export const availabilityLabel = (a: Availability) => (a === "On Request" ? "Stock not confirmed" : a);
 export type VerificationLevel =
   | "Official Manufacturer"
   | "Authorized Retailer"

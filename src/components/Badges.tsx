@@ -1,4 +1,4 @@
-import type { Availability, Condition, Country, Product } from "@/lib/types";
+import { type Availability, type Condition, type Country, type Product, availabilityLabel } from "@/lib/types";
 import { ShieldIcon } from "./Icons";
 
 const COND: Record<Condition, string> = {
@@ -27,7 +27,7 @@ const AVAIL: Record<Availability, string> = {
   Unavailable: "text-red-700",
 };
 export const AvailabilityText = ({ a }: { a: Availability }) => (
-  <span className={`text-xs font-semibold ${AVAIL[a]}`}>● {a}</span>
+  <span className={`text-xs font-semibold ${AVAIL[a]}`}>● {availabilityLabel(a)}</span>
 );
 
 /**

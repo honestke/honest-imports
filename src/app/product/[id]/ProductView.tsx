@@ -14,7 +14,7 @@ import { compatibility, countryName, fmtDate, specGroups, warrantyNote } from "@
 import { arrivalWindow, defaultMethod, money } from "@/lib/pricing";
 import { sendTicket } from "@/lib/inbox";
 import { useStore, useMoney } from "@/lib/store";
-import type { PriceBreakdown, Product, ShippingMethod } from "@/lib/types";
+import { type PriceBreakdown, type Product, type ShippingMethod, availabilityLabel } from "@/lib/types";
 
 export function ProductView({ id }: { id: string }) {
   const kes = useMoney();
@@ -337,7 +337,7 @@ function ListingStatus({ p, r }: { p: Product; r: PublicRetailer | undefined }) 
       : { k: "Verification", v: "Listing not yet verified", note: "We check the seller and listing before buying.", tone: "wait" },
     {
       k: "Availability",
-      v: p.isSample ? `${p.availability} (sample data)` : `${p.availability} as of ${fmtDate(p.priceCheckedAt)}`,
+      v: p.isSample ? `${availabilityLabel(p.availability)} (sample data)` : `${availabilityLabel(p.availability)} as of ${fmtDate(p.priceCheckedAt)}`,
       note: "Not a live stock feed. We confirm stock when you order.",
       tone: p.availability === "Unavailable" ? "wait" : "info",
     },

@@ -318,7 +318,7 @@ export default function Home() {
                 <p className="mt-2 text-[13px] text-slate-500">
                   {m === "air"
                     ? `Fastest. Best for phones, laptops and small items. Charged on actual or volumetric weight${ratesSet(settings, "air") ? ` — from ${kes(uk.airPerKg)}/kg (UK), ${kes(us.airPerKg)}/kg (US)` : "; rates being set up"}.`
-                    : `Lowest cost for heavy and bulky goods. Shared container (LCL) for individual orders; full container (FCL) for business customers on request.${ratesSet(settings, "sea") ? "" : " Rates being set up."}`}
+                    : `Lowest cost for heavy and bulky goods. Shared container (LCL) for individual orders; full container (FCL) for business customers by quote.${ratesSet(settings, "sea") ? "" : " Rates being set up."}`}
                 </p>
               </div>
             );
