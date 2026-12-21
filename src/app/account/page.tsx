@@ -6,7 +6,8 @@ import { ProductGrid } from "@/components/ProductCard";
 import { Tracker } from "@/components/Tracker";
 import { KENYA_COUNTIES } from "@/data/counties";
 import { kes } from "@/lib/pricing";
-import { newId, useStore } from "@/lib/store";
+import { sendTicket } from "@/lib/inbox";
+import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Account } from "@/lib/types";
 
 const TABS = ["Overview", "Orders", "Tracking", "Payments", "Notifications", "Addresses", "Wishlist", "Saved links", "Requests", "Support", "Profile"] as const;
@@ -236,7 +237,7 @@ export default function AccountPage() {
 
           {tab === "Support" && (
             <div className="space-y-4">
-              <form className="card grid gap-3 p-4" onSubmit={(e) => { e.preventDefault(); store.set("tickets", (t) => [{ id: newId("SUP"), createdAt: new Date().toISOString(), subject: ticket.subject, message: `${ticket.message}\n\n— ${a.name} (${a.email})`, status: "Open" }, ...t]); setTicket({ subject: "", message: "" }); }}>
+              <form className="card grid gap-3 p-4" onSubmit={async (e) => { e.preventDefault(); try { const t = await sendTicket({ subject: ticket.subject, message: `${ticket.message}\n\n— ${a.name} (${a.email})`, contact: a.email }); store.set("tickets", (ts) => [t, ...ts]); setTicket({ subject: "", message: "" }); } catch (err) { store.notify((err as Error).message); } }}>
                 <h3 className="font-bold text-navy-900">New support request</h3>
                 <input aria-label="Subject" className="input" placeholder="Subject" required value={ticket.subject} onChange={(e) => setTicket({ ...ticket, subject: e.target.value })} />
                 <textarea aria-label="Message" className="input min-h-24" placeholder="How can we help?" required value={ticket.message} onChange={(e) => setTicket({ ...ticket, message: e.target.value })} />

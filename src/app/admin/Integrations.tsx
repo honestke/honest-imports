@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
+import { useAdmin } from "./AdminContext";
 import type { Availability } from "@/lib/types";
 
 /* Mirrors the server's describe() output. No credential values are ever sent. */
@@ -34,8 +35,6 @@ interface Offer {
   images: string[];
 }
 
-const TOKEN_KEY = "hi-admin-token";
-
 const TONE: Record<string, string> = {
   connected: "bg-emerald-50 text-emerald-700",
   not_connected: "bg-slate-100 text-slate-600",
@@ -63,30 +62,14 @@ const STOCK: Record<Offer["stock"], Availability> = {
 
 export function Integrations() {
   const store = useStore();
-  const [token, setToken] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const { call: adminCall } = useAdmin();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const call = adminCall as (path: string, init?: RequestInit) => Promise<any>;
   const [data, setData] = useState<{ suppliers: Supplier[]; checkedAt: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-
-  const call = useCallback(
-    async (path: string, init?: RequestInit) => {
-      const res = await fetch(path, {
-        ...init,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...init?.headers },
-      });
-      const j = await res.json().catch(() => ({ ok: false, reason: `Server responded ${res.status}` }));
-      if (res.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY);
-        setToken(null);
-      }
-      if (!j.ok) throw new Error(j.reason ?? "Request failed");
-      return j;
-    },
-    [token],
-  );
 
   const load = useCallback(async () => {
     setBusy("load");
@@ -101,15 +84,10 @@ export function Integrations() {
   }, [call]);
 
   useEffect(() => {
-    // sessionStorage is only readable after mount
+    // fetch server state once on open
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setToken(sessionStorage.getItem(TOKEN_KEY));
-  }, []);
-  useEffect(() => {
-    // fetching external (server) state when the token becomes available
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (token) void load();
-  }, [token, load]);
+    void load();
+  }, [load]);
 
   const test = async (s: Supplier) => {
     setBusy(s.id);
@@ -164,31 +142,6 @@ export function Integrations() {
     }
   };
 
-  if (!token) {
-    return (
-      <div className="card max-w-xl p-5 text-sm">
-        <h3 className="font-bold text-navy-900">Staff sign-in for integrations</h3>
-        <p className="mt-1 text-slate-600">
-          Retailer integrations run on the server. Enter the admin access token (the ADMIN_TOKEN set in the hosting
-          environment). It is kept for this browser tab only.
-        </p>
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sessionStorage.setItem(TOKEN_KEY, draft.trim());
-            setToken(draft.trim());
-            setDraft("");
-          }}
-        >
-          <input className="input" type="password" autoComplete="off" aria-label="Admin access token" value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <button className="btn-primary" disabled={draft.trim().length < 16}>Open</button>
-        </form>
-        {error && <p className="mt-2 text-red-700">{error}</p>}
-      </div>
-    );
-  }
-
   const suppliers = data?.suppliers ?? [];
   const counts = suppliers.reduce<Record<string, number>>((m, s) => ((m[s.statusLabel] = (m[s.statusLabel] ?? 0) + 1), m), {});
   const backMarket = store.products.filter((p) => p.retailer.toLowerCase().startsWith("back market"));
@@ -206,9 +159,6 @@ export function Integrations() {
         <div className="flex gap-2">
           <button className="btn-outline" onClick={() => void load()} disabled={busy === "load"}>
             {busy === "load" ? "Checking…" : "Refresh statuses"}
-          </button>
-          <button className="btn-outline" onClick={() => { sessionStorage.removeItem(TOKEN_KEY); setToken(null); setData(null); }}>
-            Sign out
           </button>
         </div>
       </div>

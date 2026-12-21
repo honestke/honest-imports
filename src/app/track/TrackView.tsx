@@ -2,36 +2,71 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Tracker } from "@/components/Tracker";
 import { kes } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
+import type { Order } from "@/lib/types";
 
 export function TrackView() {
   const sp = useSearchParams();
-  const { orders, hydrated } = useStore();
-  const [q, setQ] = useState(sp.get("order") ?? "");
-  const [id, setId] = useState(sp.get("order") ?? "");
-  const order = orders.find((o) => o.id.toLowerCase() === id.trim().toLowerCase());
+  const store = useStore();
+  const initial = sp.get("order") ?? "";
+  const local = store.orders.find((o) => o.id.toLowerCase() === initial.toLowerCase());
+  const [q, setQ] = useState(initial);
+  const [phone, setPhone] = useState("");
+  const [order, setOrder] = useState<Order | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function lookup(id: string, ph: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await fetch(`/api/orders/${encodeURIComponent(id.trim())}?${new URLSearchParams({ phone: ph })}`);
+      const j = await r.json();
+      if (!j.ok) {
+        setOrder(null);
+        setError(j.reason ?? "Order not found.");
+        return;
+      }
+      setOrder(j.order);
+      // keep the customer's own copy current
+      store.set("orders", (os) => (os.some((o) => o.id === j.order.id) ? os.map((o) => (o.id === j.order.id ? { ...o, ...j.order } : o)) : os));
+    } catch {
+      setError("We couldn't reach the server. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // An order placed on this device can be looked up straight away with its saved phone number.
+  const autoPhone = local?.customer.phone;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches server state for the linked order
+    if (initial && autoPhone) void lookup(initial, autoPhone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once for the order in the link
+  }, [initial, autoPhone]);
 
   return (
     <div className="container-x max-w-3xl py-10">
       <h1 className="h-section">Track My Order</h1>
-      <p className="mt-2 text-slate-600">Enter the order number from your confirmation (e.g. HI-M4X2K9A1).</p>
+      <p className="mt-2 text-slate-600">Enter your order number (e.g. HI-M4X2K9A1) and the phone number you used at checkout.</p>
       <form
-        className="mt-5 flex gap-2"
+        className="mt-5 grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
         onSubmit={(e) => {
           e.preventDefault();
-          setId(q);
+          void lookup(q, phone);
         }}
       >
         <input className="input font-mono" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Order number" aria-label="Order number" required />
-        <button className="btn-primary px-6">Track</button>
+        <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone, e.g. 0712 345 678" aria-label="Phone number used at checkout" required={!autoPhone} />
+        <button className="btn-primary px-6" disabled={busy}>{busy ? "Checking…" : "Track"}</button>
       </form>
 
-      {hydrated && id && !order && (
+      {error && (
         <p className="mt-6 rounded-lg bg-amber-50 p-4 text-sm text-amber-900" role="status">
-          We couldn&apos;t find order <b className="font-mono">{id}</b>. Check the number, or{" "}
+          {error} Check the details, or{" "}
           <Link href="/contact" className="underline">contact us</Link>.
         </p>
       )}
@@ -48,7 +83,7 @@ export function TrackView() {
             </div>
             <div>
               <div className="text-xs text-slate-500">Payment</div>
-              <div className="font-semibold">{order.payment.method} · {order.payment.status}</div>
+              <div className="font-semibold">{order.payment.method} · {order.payment.status === "Confirmed" ? "Paid" : order.payment.status}</div>
             </div>
             <div>
               <div className="text-xs text-slate-500">Items</div>

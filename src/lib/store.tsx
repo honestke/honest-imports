@@ -79,6 +79,9 @@ function migrateSample(p: Product): Product {
 
 interface Ctx extends State {
   hydrated: boolean;
+  /** "server" once the catalogue, categories and pricing settings have loaded from the database. */
+  catalogSource: "local" | "server";
+  reloadCatalog: () => Promise<void>;
   /** Client clock, set after mount (null during prerender). */
   now: number | null;
   set: <K extends keyof State>(k: K, v: State[K] | ((prev: State[K]) => State[K])) => void;
@@ -99,7 +102,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(initial);
   const [hydrated, setHydrated] = useState(false);
   const [now, setNow] = useState<number | null>(null);
+  const [catalogSource, setCatalogSource] = useState<"local" | "server">("local");
   const loaded = useRef(false);
+
+  /** The database is the source of truth for products, categories and pricing settings. */
+  const reloadCatalog = useCallback(async () => {
+    try {
+      const r = await fetch("/api/catalog", { cache: "no-store" });
+      const j = await r.json();
+      if (!j.ok) return;
+      setState((s) => ({ ...s, products: j.products, categories: j.categories, settings: { ...s.settings, ...j.settings } }));
+      setCatalogSource("server");
+    } catch {
+      /* offline: keep the cached copy */
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -116,7 +133,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loaded.current = true;
     setHydrated(true);
     setNow(Date.now());
-  }, []);
+    void reloadCatalog();
+  }, [reloadCatalog]);
 
   useEffect(() => {
     if (!loaded.current) return;
@@ -143,6 +161,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return {
       ...state,
       hydrated,
+      catalogSource,
+      reloadCatalog,
       now,
       set,
       toast,
@@ -169,7 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState(initial);
       },
     };
-  }, [state, hydrated, now, set, toast, notify]);
+  }, [state, hydrated, catalogSource, reloadCatalog, now, set, toast, notify]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

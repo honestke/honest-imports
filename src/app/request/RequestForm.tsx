@@ -4,7 +4,8 @@ import Link from "next/link";
 import { CheckIcon } from "@/components/Icons";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { newId, useStore } from "@/lib/store";
+import { sendRequest } from "@/lib/inbox";
+import { useStore } from "@/lib/store";
 import type { ProductRequest } from "@/lib/types";
 
 export function RequestForm() {
@@ -49,13 +50,15 @@ export function RequestForm() {
       </p>
       <form
         className="card mt-6 grid gap-4 p-6 sm:grid-cols-2"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          store.set("requests", (r) => [
-            { id: newId("REQ"), createdAt: new Date().toISOString(), status: "New", ...form },
-            ...r,
-          ]);
-          setSent(true);
+          try {
+            const r = await sendRequest(form);
+            store.set("requests", (rs) => [r, ...rs]);
+            setSent(true);
+          } catch (err) {
+            store.notify((err as Error).message);
+          }
         }}
       >
         <div className="sm:col-span-2">

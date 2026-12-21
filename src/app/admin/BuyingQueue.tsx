@@ -4,6 +4,7 @@ import { useState } from "react";
 import { kes, money } from "@/lib/pricing";
 import { isPaid } from "@/lib/settlement";
 import { useStore } from "@/lib/store";
+import { useAdmin } from "./AdminContext";
 import type { Currency, Order, Procurement, ProcurementStatus } from "@/lib/types";
 
 const TONE: Partial<Record<ProcurementStatus, string>> = {
@@ -24,14 +25,11 @@ export function BuyingQueue() {
   const [filter, setFilter] = useState<"open" | "all">("open");
   const product = (id: string) => store.product(id);
 
+  const admin = useAdmin();
   const update = (orderId: string, idx: number, patch: Partial<Procurement>) =>
-    store.set("orders", (os) =>
-      os.map((o) =>
-        o.id !== orderId
-          ? o
-          : { ...o, procurement: o.procurement?.map((p, i) => (i === idx ? { ...p, ...patch, updatedAt: new Date().toISOString() } : p)) },
-      ),
-    );
+    admin
+      .orderAction(orderId, { action: "procurement", index: idx, status: patch.status, supplierOrderRef: patch.supplierOrderRef, paidAmount: patch.paid?.amount })
+      .catch((e) => store.notify((e as Error).message));
 
   const rows = store.orders.flatMap((o) => (o.procurement ?? []).map((p, idx) => ({ o, p, idx })));
   const open = rows.filter(({ p }) => !["Purchased from supplier", "Cancelled"].includes(p.status));

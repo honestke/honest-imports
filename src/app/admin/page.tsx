@@ -7,6 +7,7 @@ import { kes, money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
 import { isPaid } from "@/lib/settlement";
+import { AdminProvider, useAdmin } from "./AdminContext";
 import { BuyingQueue } from "./BuyingQueue";
 import { Integrations } from "./Integrations";
 import { PricingPanel } from "./PricingPanel";
@@ -164,9 +165,9 @@ function Products() {
 
 function Orders() {
   const store = useStore();
+  const admin = useAdmin();
   const [open, setOpen] = useState<string | null>(null);
   const [ev, setEv] = useState({ stage: 1, note: "", reference: "" });
-  const upd = (id: string, f: (o: Order) => Order) => store.set("orders", (os) => os.map((o) => (o.id === id ? f(o) : o)));
 
   return (
     <div className="space-y-3">
@@ -198,6 +199,18 @@ function Orders() {
                       </dl>
                     </>
                   )}
+                  {admin.payments.some((pa) => pa.order_id === o.id) && (
+                    <>
+                      <h4 className="mt-3 font-bold text-navy-900">Payment attempts</h4>
+                      <ul className="mt-1 space-y-0.5 text-xs">
+                        {admin.payments.filter((pa) => pa.order_id === o.id).map((pa, i) => (
+                          <li key={i} className={pa.status === "amount_mismatch" ? "font-semibold text-red-700" : pa.status === "paid" ? "text-emerald-700" : "text-slate-600"}>
+                            {pa.created_at.slice(0, 16).replace("T", " ")} · {pa.provider === "manual" ? "recorded by staff" : "M-Pesa prompt"} · {pa.status === "amount_mismatch" ? "WRONG AMOUNT, check statement" : pa.status} · {kes(pa.amount)}{pa.receipt && ` · ${pa.receipt}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                   <h4 className="mt-3 font-bold text-navy-900">Deliver to</h4>
                   <p>{o.customer.address}, {o.customer.town}, {o.customer.county} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
                   <h4 className="mt-3 font-bold text-navy-900">History</h4>
@@ -205,13 +218,13 @@ function Orders() {
                 </div>
                 <div className="space-y-4">
                   {!isPaid(o.payment.status) && (
-                    <form className="rounded-lg bg-emerald-50 p-3" onSubmit={(e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")); upd(o.id, (x) => ({ ...x, payment: { ...x.payment, status: "Paid", reference: ref }, procurement: x.procurement?.map((pr) => pr.status === "Awaiting payment confirmation" ? { ...pr, status: "Ready to buy" as const, updatedAt: new Date().toISOString() } : pr), events: x.events.some((v) => v.stage === 1) ? x.events : [...x.events, { stage: 1, at: new Date().toISOString(), reference: ref, note: "M-Pesa payment received" }] })); }}>
+                    <form className="rounded-lg bg-emerald-50 p-3" onSubmit={async (e) => { e.preventDefault(); const ref = String(new FormData(e.currentTarget).get("ref")).toUpperCase(); try { await admin.orderAction(o.id, { action: "record_payment", receipt: ref }); store.notify("Payment recorded"); } catch (err) { store.notify((err as Error).message); } }}>
                       <label className="label" htmlFor={`ref-${o.id}`}>Record payment found on the M-Pesa statement</label>
                       <div className="flex gap-2"><input id={`ref-${o.id}`} name="ref" className="input py-2 font-mono" required pattern="[A-Z0-9]{10}" title="10-character M-Pesa receipt, e.g. SLK4H7XQ2P" placeholder="e.g. SLK4H7XQ2P" /><button className="btn-primary">Record</button></div>
                       <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({kes(o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
                     </form>
                   )}
-                  <form className="rounded-lg bg-navy-50 p-3" onSubmit={(e) => { e.preventDefault(); upd(o.id, (x) => ({ ...x, events: [...x.events, { stage: ev.stage, at: new Date().toISOString(), note: ev.note || undefined, reference: ev.reference || undefined }] })); setEv({ stage: Math.min(ev.stage + 1, 10), note: "", reference: "" }); }}>
+                  <form className="rounded-lg bg-navy-50 p-3" onSubmit={async (e) => { e.preventDefault(); try { await admin.orderAction(o.id, { action: "add_event", stage: ev.stage, note: ev.note, reference: ev.reference }); setEv({ stage: Math.min(ev.stage + 1, 10), note: "", reference: "" }); } catch (err) { store.notify((err as Error).message); } }}>
                     <span className="label">Add tracking update</span>
                     <select aria-label="Stage" className="input py-2" value={ev.stage} onChange={(e) => setEv({ ...ev, stage: Number(e.target.value) })}>
                       {ORDER_STAGES.map((st, i) => <option key={st} value={i}>{i + 1}. {st}</option>)}
@@ -233,7 +246,9 @@ function Orders() {
 }
 
 function Customers() {
-  const { customers, orders } = useStore();
+  const { orders } = useStore();
+  // Customers are derived from orders in the database (one row per email).
+  const customers = [...new Map(orders.map((o) => [o.customer.email.toLowerCase(), { name: o.customer.name, email: o.customer.email, phone: o.customer.phone }])).values()];
   return (
     <div className="overflow-x-auto rounded-xl border">
       <table className="w-full text-sm">
@@ -254,6 +269,7 @@ function Customers() {
 
 function Requests() {
   const store = useStore();
+  const admin = useAdmin();
   return (
     <div className="space-y-3">
       {store.requests.map((r) => (
@@ -264,7 +280,7 @@ function Requests() {
             <p className="text-slate-600">{r.description}</p>
             <p className="text-xs text-slate-500">Country: {r.country} · Shipping: {r.method} · Contact: {r.contact} {r.info && `· ${r.info}`}</p>
           </div>
-          <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const q = Number(new FormData(e.currentTarget).get("q")); store.set("requests", (rs) => rs.map((x) => (x.id === r.id ? { ...x, quote: q, status: "Quoted" } : x))); }}>
+          <form className="flex items-end gap-2" onSubmit={async (e) => { e.preventDefault(); const q = Number(new FormData(e.currentTarget).get("q")); try { await admin.inboxAction("requests", r.id, { quote: q, status: "Quoted" }); store.notify("Quote saved"); } catch (err) { store.notify((err as Error).message); } }}>
             <div className="flex-1"><label className="label" htmlFor={`q-${r.id}`}>Quotation (KSh)</label><input id={`q-${r.id}`} name="q" type="number" min={1} className="input py-2" defaultValue={r.quote} required /></div>
             <button className="btn-primary">Send</button>
           </form>
@@ -277,13 +293,14 @@ function Requests() {
 
 function Support() {
   const store = useStore();
+  const admin = useAdmin();
   return (
     <div className="space-y-3">
       {store.tickets.map((t) => (
         <div key={t.id} className="card p-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <b>{t.subject}</b>
-            <select aria-label="Ticket status" className="input w-auto py-1 text-xs" value={t.status} onChange={(e) => store.set("tickets", (ts) => ts.map((x) => (x.id === t.id ? { ...x, status: e.target.value as typeof t.status } : x)))}>
+            <select aria-label="Ticket status" className="input w-auto py-1 text-xs" value={t.status} onChange={(e) => admin.inboxAction("tickets", t.id, { status: e.target.value }).catch((err) => store.notify((err as Error).message))}>
               {["Open", "Answered", "Closed"].map((s) => <option key={s}>{s}</option>)}
             </select>
           </div>
@@ -349,10 +366,28 @@ function Sync() {
             } catch (err) { setMsg(`Upload failed: ${(err as Error).message}`); }
             e.target.value = "";
           }} />
-          <button className="btn-outline text-red-700" onClick={() => { if (confirm("Reset all preview data (catalogue, orders, settings) on this device?")) store.resetDemo(); }}>Reset preview data</button>
+          <button className="btn-outline" onClick={() => void store.reloadCatalog()}>Reload from database</button>
         </div>
         {msg && <p className="mt-2">{msg}</p>}
       </div>
+    </div>
+  );
+}
+
+function AdminBar() {
+  const admin = useAdmin();
+  const { catalogSource } = useStore();
+  const label =
+    admin.saveState === "saving" ? "Saving changes…" : admin.saveState === "error" ? `Not saved: ${admin.saveError}` : admin.saveState === "saved" ? "All changes saved to the database" : "Connected to the database";
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-navy-50 px-3 py-2 text-xs">
+      <span className={admin.saveState === "error" ? "text-red-700" : "text-slate-600"}>
+        {catalogSource === "server" ? label : "Catalogue not loaded from the database; edits will not be saved."}
+      </span>
+      <span className="flex gap-3">
+        <button className="font-semibold text-brand" onClick={() => void admin.reload()}>Refresh orders</button>
+        <button className="font-semibold text-slate-600" onClick={admin.signOut}>Sign out</button>
+      </span>
     </div>
   );
 }
@@ -367,10 +402,6 @@ export default function AdminPage() {
           <h1 className="h-section">Administration</h1>
           <p className="text-sm text-slate-500">Products, pricing, orders, customers and catalogue management.</p>
         </div>
-        <p className="max-w-md rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Preview mode: orders and catalogue are stored in this browser. Retailer integrations are server-side and need the admin token.
-          Role-based staff login comes with the backend before launch.
-        </p>
       </div>
       <nav className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]" aria-label="Admin sections">
         {TABS.map((t) => (
@@ -381,7 +412,8 @@ export default function AdminPage() {
       </nav>
       <div className="mt-6">
         {!hydrated ? <p className="text-slate-500">Loading…</p> : (
-          <>
+          <AdminProvider>
+            <AdminBar />
             {tab === "Overview" && <Overview />}
             {tab === "Products" && <Products />}
             {tab === "Pricing" && <PricingPanel />}
@@ -392,7 +424,7 @@ export default function AdminPage() {
             {tab === "Requests" && <Requests />}
             {tab === "Support" && <Support />}
             {tab === "Catalogue sync" && <Sync />}
-          </>
+          </AdminProvider>
         )}
       </div>
     </div>

@@ -10,7 +10,8 @@ import { ProductGallery } from "@/components/ProductGallery";
 import { CostBreakdown, ShippingToggle, WeightExplainer } from "@/components/Shipping";
 import { compatibility, countryName, fmtDate, specGroups, warrantyNote } from "@/lib/listing";
 import { arrivalWindow, defaultMethod, kes, money } from "@/lib/pricing";
-import { newId, useStore } from "@/lib/store";
+import { sendTicket } from "@/lib/inbox";
+import { useStore } from "@/lib/store";
 import type { PriceBreakdown, Product, ShippingMethod } from "@/lib/types";
 
 export function ProductView({ id }: { id: string }) {
@@ -429,14 +430,15 @@ function Enquiry({ p }: { p: Product }) {
       ) : (
         <form
           className="space-y-3"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const tid = newId("SUP");
-            store.set("tickets", (t) => [
-              { id: tid, createdAt: new Date().toISOString(), subject: `Product enquiry: ${p.name} (${p.id})`, message: `${q}\n\n— ${contact}`, status: "Open" },
-              ...t,
-            ]);
-            setSent(tid);
+            try {
+              const t = await sendTicket({ subject: `Product enquiry: ${p.name} (${p.id})`, message: q, contact });
+              store.set("tickets", (ts) => [t, ...ts]);
+              setSent(t.id);
+            } catch (err) {
+              store.notify((err as Error).message);
+            }
           }}
         >
           <label className="block">

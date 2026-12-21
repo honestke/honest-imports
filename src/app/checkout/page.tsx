@@ -2,39 +2,14 @@
 
 import Link from "next/link";
 import { CheckIcon } from "@/components/Icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Summary, useCartTotals } from "@/components/CartTotals";
 import { KENYA_COUNTIES } from "@/data/counties";
 import { kes } from "@/lib/pricing";
-import { newId, useStore } from "@/lib/store";
-import { buildProcurement, computeSplit } from "@/lib/settlement";
-import type { Order, Product } from "@/lib/types";
+import { useStore } from "@/lib/store";
+import type { Order } from "@/lib/types";
 
 type Pay = { state: "idle" | "sending" | "sent" | "manual" | "error"; msg?: string };
-
-type Recheck = { productId: string; status: "same" | "changed" | "gone" | "unchecked"; from?: number; to?: number };
-
-/** Re-check live supplier prices just before payment. Only products linked to a live integration can be checked. */
-async function recheckLive(products: Product[]): Promise<Recheck[]> {
-  return Promise.all(
-    products.map(async (p): Promise<Recheck> => {
-      if (!p.supplierRef) return { productId: p.id, status: "unchecked" };
-      try {
-        const q = new URLSearchParams({ supplier: p.supplierRef.supplierId, id: p.supplierRef.externalId });
-        const res = await fetch(`/api/suppliers/offer?${q}`);
-        const j = await res.json();
-        if (res.status === 404) return { productId: p.id, status: "gone" };
-        if (!j.ok) return { productId: p.id, status: "unchecked" };
-        if (j.offer.stock === "out_of_stock") return { productId: p.id, status: "gone" };
-        return j.offer.price === p.supplierPrice
-          ? { productId: p.id, status: "same" }
-          : { productId: p.id, status: "changed", from: p.supplierPrice, to: j.offer.price };
-      } catch {
-        return { productId: p.id, status: "unchecked" };
-      }
-    }),
-  );
-}
 
 export default function CheckoutPage() {
   const store = useStore();
@@ -53,6 +28,8 @@ export default function CheckoutPage() {
   const [pay, setPay] = useState<Pay>({ state: "idle" });
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  // One key per checkout visit: a double-click or retry returns the same order.
+  const idem = useRef<string | null>(null);
   const f = (k: keyof typeof form) => ({
     value: form[k],
     onChange: (e: { target: { value: string } }) => setForm((x) => ({ ...x, [k]: e.target.value })),
@@ -61,19 +38,16 @@ export default function CheckoutPage() {
   async function requestStk(order: Order) {
     setPay({ state: "sending" });
     try {
+      // The server takes the amount and phone from the stored order.
       const res = await fetch("/api/mpesa/stkpush", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone: order.customer.phone, amount: order.total, orderId: order.id }),
+        body: JSON.stringify({ orderId: order.id }),
       });
       const data = await res.json();
       if (res.status === 503) setPay({ state: "manual" });
-      else if (data.ok) {
-        // The prompt was sent; only the M-Pesa callback on the server can mark it paid.
-        store.set("orders", (os) => os.map((o) => (o.id === order.id ? { ...o, payment: { ...o.payment, status: "Payment pending" } } : o)));
-        setPay({ state: "sent", msg: "Check your phone and enter your M-Pesa PIN to pay." });
-      }
-      else setPay({ state: "error", msg: data.reason ?? data.data?.errorMessage ?? "M-Pesa request failed." });
+      else if (data.ok) setPay({ state: "sent", msg: "Check your phone and enter your M-Pesa PIN to pay. We confirm the order once Safaricom confirms the payment." });
+      else setPay({ state: "error", msg: data.reason ?? "M-Pesa request failed." });
     } catch {
       setPay({ state: "manual" });
     }
@@ -87,65 +61,48 @@ export default function CheckoutPage() {
     }
     setError("");
     setChecking(true);
-    const checks = await recheckLive(t.lines.map((l) => l.p));
-    setChecking(false);
-    const moved = checks.filter((c) => c.status === "changed" || c.status === "gone");
-    if (moved.length) {
-      const at = new Date().toISOString();
-      store.set("products", (ps) =>
-        ps.map((p) => {
-          const c = moved.find((m) => m.productId === p.id);
-          if (!c) return p;
-          return c.status === "gone"
-            ? { ...p, availability: "Unavailable" as const, priceCheckedAt: at }
-            : { ...p, supplierPrice: c.to!, priceCheckedAt: at };
+    idem.current ??= crypto.randomUUID();
+    const idemKey = idem.current;
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": idemKey },
+        body: JSON.stringify({
+          customer: form,
+          items: t.lines.map((l) => ({ productId: l.p.id, qty: l.item.qty, method: l.method })),
         }),
-      );
-      setError(
-        moved
-          .map((c) => {
-            const p = t.lines.find((l) => l.p.id === c.productId)!.p;
-            return c.status === "gone"
-              ? `${p.name} is no longer available from ${p.retailer}. Please remove it from your bag.`
-              : `The retailer's price for ${p.name} changed from ${c.from} to ${c.to} ${p.currency}. Your total has been updated; please review it before paying.`;
-          })
-          .join(" "),
-      );
-      return;
+      });
+      const j = await res.json();
+      if (!j.ok) {
+        if (j.moved) {
+          // Live price or stock changed at the retailer: refresh prices, let the customer review.
+          await store.reloadCatalog();
+          setError(
+            (j.moved as { name: string; status: string; from?: number; to?: number; currency: string }[])
+              .map((m) =>
+                m.status === "gone"
+                  ? `${m.name} is no longer available from the retailer. Please remove it from your bag.`
+                  : `The retailer's price for ${m.name} changed from ${m.from} to ${m.to} ${m.currency}. Your total has been updated; please review it.`,
+              )
+              .join(" "),
+          );
+        } else setError(j.reason ?? "We couldn't place the order.");
+        return;
+      }
+      const order = j.order as Order;
+      store.set("orders", (o) => [order, ...o.filter((x) => x.id !== order.id)]);
+      store.set("cart", []);
+      if (!store.customers.some((c) => c.email === form.email) && !a) {
+        store.set("customers", (c) => [...c, { name: form.name, email: form.email, phone: form.phone, addresses: [], savedLinks: [] }]);
+      }
+      setPlaced(order);
+      window.scrollTo({ top: 0 });
+      void requestStk(order);
+    } catch {
+      setError("We couldn't reach the server. Please check your connection and try again.");
+    } finally {
+      setChecking(false);
     }
-    const at = new Date().toISOString();
-    const settle = t.lines.map((l) => ({ p: l.p, qty: l.item.qty, b: l.b }));
-    const unchecked = new Set(checks.filter((c) => c.status === "unchecked").map((c) => c.productId));
-    const order: Order = {
-      id: newId("HI"),
-      createdAt: new Date().toISOString(),
-      customer: form,
-      lines: t.lines.map((l) => ({
-        productId: l.p.id,
-        name: l.p.name,
-        qty: l.item.qty,
-        method: l.method,
-        unitEstimate: l.b.total,
-      })),
-      total: t.total,
-      payment: { method: "M-Pesa", status: "Awaiting payment" },
-      split: computeSplit(settle),
-      procurement: buildProcurement(settle, at, (p) =>
-        p.supplierRef && !unchecked.has(p.id)
-          ? `Live price re-checked at checkout ${at.slice(0, 16).replace("T", " ")} UTC`
-          : `Price not re-checked live (${p.isSample ? "sample listing" : "no live connection"}); confirm on the retailer before buying`,
-      ),
-      events: [{ stage: 0, at: new Date().toISOString(), note: "Order placed online" }],
-    };
-    store.set("orders", (o) => [order, ...o]);
-    store.set("cart", []);
-    if (!store.customers.some((c) => c.email === form.email) && !a) {
-      // Guest checkout: record the customer for the admin customer list.
-      store.set("customers", (c) => [...c, { name: form.name, email: form.email, phone: form.phone, addresses: [], savedLinks: [] }]);
-    }
-    setPlaced(order);
-    window.scrollTo({ top: 0 });
-    requestStk(order);
   }
 
   if (placed)
@@ -259,7 +216,7 @@ export default function CheckoutPage() {
             Payment: M-Pesa
           </div>
           {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || checking}>{checking ? "Checking live prices…" : "Place order"}</button>
+          <button className="btn-gold mt-4 w-full py-3" disabled={!t.lines.length || checking}>{checking ? "Placing order…" : "Place order"}</button>
           <p className="mt-3 text-[11px] text-slate-500">
             By placing an order you agree that the total is an estimate. We confirm final charges
             before purchasing from the retailer.

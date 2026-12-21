@@ -290,6 +290,7 @@ export interface SupportTicket {
   subject: string;
   message: string;
   status: "Open" | "Answered" | "Closed";
+  contact?: string;
 }
 
 /** A customer asked to be told if a product's estimated price changes. */

@@ -1,0 +1,182 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { priceProduct } from "@/lib/pricing";
+import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
+import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
+import { audit, db, ensureDb, getProductsById, getSettings } from "./db";
+import { getPlugin, isEnabled } from "./suppliers/registry";
+
+export class OrderError extends Error {
+  constructor(message: string, public status = 400, public extra?: unknown) {
+    super(message);
+  }
+}
+
+export const newOrderId = () => "HI-" + randomBytes(6).toString("base64url").replace(/[-_]/g, "X").toUpperCase().slice(0, 8);
+
+export function normalisePhone(p: string) {
+  const d = p.replace(/\D/g, "");
+  if (/^0[17]\d{8}$/.test(d)) return "254" + d.slice(1);
+  if (/^254[17]\d{8}$/.test(d)) return d;
+  if (/^[17]\d{8}$/.test(d)) return "254" + d;
+  return null;
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export interface NewOrderInput {
+  items: { productId: string; qty: number; method: ShippingMethod }[];
+  customer: Order["customer"];
+}
+
+type Recheck = { productId: string; name: string; status: "changed" | "gone"; from?: number; to?: number; currency: string };
+
+/** Re-check live supplier prices for linked products, straight from the supplier API. */
+async function recheckLive(products: Product[]) {
+  const moved: Recheck[] = [];
+  const checked = new Set<string>();
+  await Promise.all(
+    products.map(async (p) => {
+      const ref = p.supplierRef;
+      const plugin = ref && getPlugin(ref.supplierId);
+      if (!ref || !plugin?.getOffer || !isEnabled(plugin) || !plugin.hasCredentials()) return;
+      try {
+        const offer = await plugin.getOffer(ref.externalId);
+        checked.add(p.id);
+        if (!offer || offer.stock === "out_of_stock") moved.push({ productId: p.id, name: p.name, status: "gone", currency: p.currency });
+        else if (offer.price !== p.supplierPrice)
+          moved.push({ productId: p.id, name: p.name, status: "changed", from: p.supplierPrice, to: offer.price, currency: p.currency });
+      } catch {
+        /* supplier unreachable: treated as not re-checked */
+      }
+    }),
+  );
+  return { moved, checked };
+}
+
+export async function createOrder(input: NewOrderInput, idempotencyKey: string | null): Promise<Order> {
+  await ensureDb();
+  const sql = db();
+
+  if (idempotencyKey) {
+    const prior = (await sql.query(`SELECT data FROM orders WHERE idempotency_key = $1`, [idempotencyKey])) as { data: Order }[];
+    if (prior[0]) return prior[0].data;
+  }
+
+  // validate customer
+  const c = input.customer ?? ({} as Order["customer"]);
+  const customer: Order["customer"] = {
+    name: str(c.name, 120),
+    phone: str(c.phone, 20),
+    email: str(c.email, 160),
+    address: str(c.address, 240),
+    county: str(c.county, 60),
+    town: str(c.town, 80),
+    deliveryMethod: str(c.deliveryMethod, 60),
+  };
+  if (!customer.name || !customer.address || !customer.town || !customer.county) throw new OrderError("Please complete your name and delivery address.");
+  if (!normalisePhone(customer.phone)) throw new OrderError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new OrderError("Enter a valid email address.");
+
+  // validate items
+  const items = (input.items ?? []).slice(0, 30).filter((i) => i && typeof i.productId === "string");
+  if (!items.length) throw new OrderError("Your bag is empty.");
+  const products = await getProductsById(items.map((i) => i.productId));
+  const settings = await getSettings();
+
+  const lines = items.map((i) => {
+    const p = products.get(i.productId);
+    if (!p) throw new OrderError("An item in your bag is no longer in our catalogue. Please remove it.", 409);
+    if (p.availability === "Unavailable") throw new OrderError(`${p.name} is currently unavailable.`, 409);
+    const qty = Math.max(1, Math.min(10, Math.floor(Number(i.qty) || 1)));
+    const method: ShippingMethod = i.method === "air" && p.airEligible ? "air" : i.method === "sea" && p.seaEligible ? "sea" : p.airEligible ? "air" : "sea";
+    return { p, qty, method };
+  });
+
+  const { moved, checked } = await recheckLive(lines.map((l) => l.p));
+  if (moved.length) {
+    const at = new Date().toISOString();
+    for (const m of moved) {
+      const p = products.get(m.productId)!;
+      const next: Product = m.status === "gone" ? { ...p, availability: "Unavailable", priceCheckedAt: at } : { ...p, supplierPrice: m.to!, priceCheckedAt: at, isSample: false };
+      await sql.query(`UPDATE products SET data = $2, updated_at = now() WHERE id = $1`, [p.id, JSON.stringify(next)]);
+    }
+    await audit("system", "live_price_changed", "products", null, moved);
+    throw new OrderError("A retailer's price or stock changed. Please review your bag before paying.", 409, { moved });
+  }
+
+  const at = new Date().toISOString();
+  const priced = lines.map((l) => ({ ...l, b: priceProduct(settings, l.p, l.method) }));
+  const settle = priced.map((l) => ({ p: l.p, qty: l.qty, b: l.b }));
+  const split = computeSplit(settle);
+  const order: Order = {
+    id: newOrderId(),
+    createdAt: at,
+    customer,
+    lines: priced.map((l) => ({ productId: l.p.id, name: l.p.name, qty: l.qty, method: l.method, unitEstimate: l.b.total })),
+    total: split.totalKes,
+    payment: { method: "M-Pesa", status: "Awaiting payment" },
+    split,
+    procurement: buildProcurement(settle, at, (p) =>
+      checked.has(p.id)
+        ? `Live price re-checked at checkout ${at.slice(0, 16).replace("T", " ")} UTC`
+        : `Price not re-checked live (${p.isSample ? "sample listing" : "no live connection"}); confirm on the retailer before buying`,
+    ),
+    events: [{ stage: 0, at, note: "Order placed online" }],
+  };
+
+  await sql.query(
+    `INSERT INTO orders (id, phone, email, total, payment_status, idempotency_key, data) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [order.id, normalisePhone(customer.phone), customer.email.toLowerCase(), order.total, order.payment.status, idempotencyKey, JSON.stringify(order)],
+  );
+  await audit("customer", "order_created", "orders", order.id, { total: order.total, lines: order.lines.length });
+  return order;
+}
+
+/** What a customer may see: no internal money split or buying notes. */
+export function publicView(o: Order) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { split, procurement, ...rest } = o;
+  return rest;
+}
+
+export async function getOrder(id: string): Promise<Order | null> {
+  await ensureDb();
+  const r = (await db().query(`SELECT data FROM orders WHERE id = $1`, [id])) as { data: Order }[];
+  return r[0]?.data ?? null;
+}
+
+/**
+ * Read-modify-write with an optimistic check, so two staff edits (or a staff
+ * edit and an M-Pesa callback) can't silently overwrite each other.
+ */
+export async function mutateOrder(id: string, f: (o: Order) => Order, attempts = 3): Promise<Order> {
+  await ensureDb();
+  const sql = db();
+  for (let i = 0; i < attempts; i++) {
+    const r = (await sql.query(`SELECT data, updated_at::text AS updated_at FROM orders WHERE id = $1`, [id])) as { data: Order; updated_at: string }[];
+    if (!r[0]) throw new OrderError("Order not found.", 404);
+    const next = f(r[0].data);
+    const done = (await sql.query(
+      `UPDATE orders SET data = $2, payment_status = $3, total = $4, updated_at = now() WHERE id = $1 AND updated_at = $5::timestamptz RETURNING id`,
+      [id, JSON.stringify(next), next.payment.status, next.total, r[0].updated_at],
+    )) as unknown[];
+    if (done.length) return next;
+  }
+  throw new OrderError("The order was changed at the same time. Please try again.", 409);
+}
+
+/** Marks an order paid (from the M-Pesa callback, or staff recording a statement entry). */
+export function applyPaid(o: Order, receipt: string, note: string): Order {
+  if (isPaid(o.payment.status)) return o;
+  const at = new Date().toISOString();
+  const events: TrackingEvent[] = o.events.some((e) => e.stage === 1) ? o.events : [...o.events, { stage: 1, at, reference: receipt, note }];
+  return {
+    ...o,
+    payment: { ...o.payment, status: "Paid", reference: receipt },
+    procurement: o.procurement?.map((p): Procurement => (p.status === "Awaiting payment confirmation" ? { ...p, status: "Ready to buy", updatedAt: at } : p)),
+    events,
+  };
+}
+
+export const setPaymentStatus = (o: Order, status: PaymentStatus): Order => (isPaid(o.payment.status) ? o : { ...o, payment: { ...o.payment, status } });
