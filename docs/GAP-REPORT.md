@@ -103,6 +103,13 @@ Still to do:
 - Translations: languages are stored per market, but the site is in English only.
 
 ### Phase 2 — Retailer integrations (needs: Best Buy key; eBay keys + Partner Network application)
+Done (needs no keys):
+- Authorised product feeds (Admin → Retailer integrations → Product feeds): paste the CSV, TSV or Google Shopping XML feed link an affiliate network gives once a retailer approves us. The link stays on the server; only its host is shown. A feed is Connected only after a download gives valid products; rows without a price, https link or a clear condition are skipped, never guessed. Connected feeds are searched by the shop's live retailer search and used by pre-checkout price checks.
+- Connection test results are stored in the database, so a status is the same on every server and survives restarts.
+- Every connector is linked to its Retailer Network record. Admin shows verification next to integration status; public retailer pages show "Live product data" separately from verification.
+- Access notes corrected to what providers publish (Amazon Creators API requirements; Back Market not confirmed).
+
+Waiting on the owner:
 - Run the existing Best Buy and eBay connectors in production; status "connected" only after a live test.
 - Add connectors for further verified retailers through official APIs or authorised affiliate/product feeds.
 - Back Market: request partner or affiliate access; build the connector once terms are known.

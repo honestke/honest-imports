@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/server/auth";
-import { countSync, describe, getPlugin, log } from "@/server/suppliers/registry";
+import { countSync, describe, findPlugin, log } from "@/server/suppliers/registry";
 import type { NormalizedOffer } from "@/server/suppliers/types";
 
 /**
@@ -11,7 +11,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/admin/suppliers
   const denied = requireAdmin(req);
   if (denied) return denied;
   const { id } = await ctx.params;
-  const p = getPlugin(id);
+  const p = await findPlugin(id);
   if (!p) return Response.json({ ok: false, reason: "Unknown supplier." }, { status: 404 });
   let body: { action?: string; ids?: string[] } = {};
   try {

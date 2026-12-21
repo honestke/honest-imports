@@ -5,6 +5,7 @@ import { CAPABILITY_COLUMNS, CONNECTOR_MATRIX, type Allowed } from "@/lib/connec
 import { money } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { useAdmin } from "./AdminContext";
+import { FeedsPanel } from "./FeedsPanel";
 import type { Availability } from "@/lib/types";
 
 /* Mirrors the server's describe() output. No credential values are ever sent. */
@@ -13,7 +14,8 @@ interface Supplier {
   name: string;
   country: "US" | "UK";
   website: string;
-  access: "official_api" | "manual" | "none";
+  access: "official_api" | "feed" | "manual" | "none";
+  retailerId: string | null;
   capabilities: Record<string, boolean>;
   accessNote: string;
   signupUrl?: string;
@@ -48,6 +50,7 @@ const TONE: Record<string, string> = {
 
 const ACCESS: Record<Supplier["access"], string> = {
   official_api: "Official API",
+  feed: "Product feed",
   manual: "Manual entry",
   none: "No integration",
 };
@@ -216,6 +219,7 @@ export function Integrations() {
         </section>
       ))}
 
+      <FeedsPanel onChange={load} />
       <CapabilityMatrix />
 
       <section className="card p-5 text-sm">
@@ -330,6 +334,7 @@ function SupplierRow({
             {s.name}
           </button>
           <div className="text-[11px] text-slate-400">{s.id}</div>
+          <Verification id={s.retailerId} />
         </td>
         <td className="p-3 text-xs">{ACCESS[s.access]}</td>
         <td className="p-3">
@@ -405,4 +410,11 @@ function SupplierRow({
       )}
     </>
   );
+}
+
+/** Verification lives in the Retailer Network and is separate from whether an integration works. */
+function Verification({ id }: { id: string | null }) {
+  const { retailers } = useStore();
+  const r = id ? retailers.find((x) => x.id === id) : undefined;
+  return <div className="text-[11px] text-slate-500">Verification: {r ? r.status : "no Retailer Network record"}</div>;
 }

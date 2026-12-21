@@ -23,6 +23,7 @@ export const STATUS_LABEL: Record<ConnectionStatus, string> = {
 /** How we get data from a retailer. */
 export type AccessKind =
   | "official_api" // public, documented API we have implemented
+  | "feed" // authorised product feed (affiliate network / shopping channel)
   | "manual" // staff enter offers by hand; prices marked "manually updated"
   | "none"; // nothing built yet
 
@@ -107,6 +108,10 @@ export interface SupplierPlugin {
   accessNote: string;
   /** Where to apply for access, if anywhere. */
   signupUrl?: string;
+  /** Retailer Network record this connector serves. Verification lives there; this is integration only. */
+  retailerId?: string;
+  /** Feeds only: last download parsed and stored. */
+  feedConnected?: boolean;
   hasCredentials(): boolean;
   test?(): Promise<TestResult>;
   search?(q: string, opts?: SearchOptions): Promise<NormalizedOffer[]>;

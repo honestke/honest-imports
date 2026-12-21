@@ -7,7 +7,7 @@ import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
 import { audit, db, ensureDb, getProductsById, getRetailers, getSettings } from "./db";
 import { getLiveFx } from "./fx";
-import { getPlugin, isEnabled } from "./suppliers/registry";
+import { findPlugin, isEnabled } from "./suppliers/registry";
 
 export class OrderError extends Error {
   constructor(message: string, public status = 400, public extra?: unknown) {
@@ -45,7 +45,7 @@ async function recheckLive(products: Product[]) {
   await Promise.all(
     products.map(async (p) => {
       const ref = p.supplierRef;
-      const plugin = ref && getPlugin(ref.supplierId);
+      const plugin = ref ? await findPlugin(ref.supplierId) : undefined;
       if (!ref || !plugin?.getOffer || !isEnabled(plugin) || !plugin.hasCredentials()) return;
       try {
         const offer = await plugin.getOffer(ref.externalId);

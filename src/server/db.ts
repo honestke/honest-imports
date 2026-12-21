@@ -92,6 +92,21 @@ const SCHEMA = [
      size integer NOT NULL,
      bytes bytea NOT NULL,
      created_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS feeds (
+     id text PRIMARY KEY,
+     data jsonb NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS feed_offers (
+     feed_id text NOT NULL,
+     external_id text NOT NULL,
+     title text NOT NULL,
+     data jsonb NOT NULL,
+     PRIMARY KEY (feed_id, external_id))`,
+  `CREATE TABLE IF NOT EXISTS connector_tests (
+     id text PRIMARY KEY,
+     data jsonb NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS audit_log (
      id bigserial PRIMARY KEY,
      at timestamptz NOT NULL DEFAULT now(),

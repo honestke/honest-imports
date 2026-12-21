@@ -51,6 +51,13 @@ export function RetailerView({ id }: { id: string }) {
             <dt className="text-slate-500">Shipping partners</dt><dd>{r.shippingPartners || "Not yet recorded"}</dd>
             <dt className="text-slate-500">Delivery to our US/UK address</dt><dd>{r.averageDelivery || "Not yet recorded"}</dd>
             <dt className="text-slate-500">Customer support</dt><dd>{r.supportDetails || "Not yet recorded"}</dd>
+            <dt className="text-slate-500">Live product data</dt>
+            <dd>
+              {r.liveData?.some((l) => l.connected)
+                ? r.liveData.filter((l) => l.connected).map((l) => `${l.kind === "feed" ? "Product feed" : "Official API"}, last checked ${l.at ? fmtTrustDate(l.at) : "—"}`).join("; ")
+                : "Not connected. Prices are checked by hand and dated."}
+              <span className="block text-[11px] text-slate-500">Separate from verification: a connection means we receive this retailer&apos;s product data, not that we have reviewed it.</span>
+            </dd>
             <dt className="text-slate-500">Last reviewed</dt><dd>{r.lastVerifiedAt ? fmtTrustDate(r.lastVerifiedAt) : "Not yet reviewed"}</dd>
             {verified && r.nextReviewAt && (<><dt className="text-slate-500">Next review due</dt><dd>{fmtTrustDate(r.nextReviewAt)}</dd></>)}
           </dl>

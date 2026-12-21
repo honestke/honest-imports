@@ -1,5 +1,5 @@
 import { rateLimit } from "@/server/auth";
-import { PLUGINS, countSync, liveSearchPlugins, log } from "@/server/suppliers/registry";
+import { allPlugins, countSync, liveSearchPlugins, log } from "@/server/suppliers/registry";
 import type { NormalizedOffer } from "@/server/suppliers/types";
 
 /**
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
     q,
     fetchedAt: new Date().toISOString(),
     searched,
-    notSearched: PLUGINS.filter((p) => !plugins.includes(p)).map((p) => p.name),
+    notSearched: (await allPlugins()).filter((p) => !plugins.some((x) => x.id === p.id)).map((p) => p.name),
     offers,
   };
   if (searched.some((s) => s.ok)) cache.set(key, { at: Date.now(), body });

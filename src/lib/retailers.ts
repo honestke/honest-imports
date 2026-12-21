@@ -162,7 +162,21 @@ export type PublicRetailer = Pick<
   | "policy"
   | "lastVerifiedAt"
   | "nextReviewAt"
-> & { status: RetailerStatus; labels: string[] };
+> & {
+  status: RetailerStatus;
+  labels: string[];
+  /** Live product data connections, independent of verification. Only tested results; never assumed. */
+  liveData?: LiveDataLink[];
+};
+
+export interface LiveDataLink {
+  name: string;
+  kind: "official_api" | "feed";
+  /** True only when the last recorded test (and, for feeds, the last sync) succeeded. */
+  connected: boolean;
+  /** When that test or sync happened. */
+  at: string | null;
+}
 
 export const isVerifiedStatus = (s: RetailerStatus) => s === "Verified Retailer" || s === "Verified with Conditions";
 

@@ -1,12 +1,12 @@
 import { rateLimit } from "@/server/auth";
-import { getPlugin, isEnabled, log } from "@/server/suppliers/registry";
+import { findPlugin, isEnabled, log } from "@/server/suppliers/registry";
 
 /** Re-check one offer's live price and stock straight from the supplier (used at checkout). */
 export async function GET(req: Request) {
   const limited = rateLimit(req, "offer", 30, 60_000);
   if (limited) return limited;
   const u = new URL(req.url);
-  const p = getPlugin(u.searchParams.get("supplier") ?? "");
+  const p = await findPlugin(u.searchParams.get("supplier") ?? "");
   const id = (u.searchParams.get("id") ?? "").slice(0, 80);
   if (!p || !id) return Response.json({ ok: false, reason: "Unknown supplier or item." }, { status: 400 });
   if (!p.getOffer || !isEnabled(p) || !p.hasCredentials()) {
