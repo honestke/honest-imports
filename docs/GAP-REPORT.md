@@ -88,38 +88,46 @@ The platform should record, per order line, which of these models was used, and 
 
 ## 4. Roadmap
 
-Each phase lists what it depends on. Phases 1, 3 (code) and 4 (code) need nothing from the owner to start.
+Agreed order (21 December 2026). The immediate priority is a reliable global shopping and product-discovery platform. Payment integrations are deliberately left to the last phase: the system keeps room for them, but no time is spent building them before the catalogue and retailer integrations are ready.
 
-### Phase 1 — Global market foundation (no credentials needed)
-- Markets as configuration: country, currency, language, payment providers, shipping destinations, tax rules. Kenya / KSh / M-Pesa becomes one market.
-- Multi-currency prices from a live exchange-rate feed, with owner-set buffers per market.
-- Customer addresses for any supported destination.
-- Keep all existing pages and data working.
+### Phase 1 — Global markets (current; core done)
+Done (commit e077d6b):
+- Markets as configuration: country, currency, languages, payment methods, import taxes, levies, fees and freight per market. Kenya / KSh / M-Pesa is one market.
+- Live exchange rates for every market currency, with owner-set buffers; manual rates as a fallback.
+- Country picker in the header; prices shown in the chosen currency.
+- A market shows delivered prices only after the owner enters and confirms its rates and taxes (Admin → Markets).
+- Checkout opens only where a payment method exists; today that is Kenya (M-Pesa).
 
-### Phase 2 — First live retailer (needs: Best Buy key; eBay keys + Partner Network application)
-- Run the existing Best Buy and eBay connectors in production.
-- Scheduled synchronisation: prices, stock, images, conditions, identifiers, source URLs, last-checked time.
-- Auto-import of eligible products into the catalogue; sample listings retired as live ones replace them.
-- Pre-checkout re-verification (already built) becomes active.
-- Affiliate tracking on links so commission is earned.
+Still to do:
+- Shipping destinations per market tied to the logistics work in Phase 4.
+- Translations: languages are stored per market, but the site is in English only.
 
-### Phase 3 — Shipping marketplace (code now; live rates need an EasyPost or Shippo account)
-- Shipping provider interface: carriers, freight forwarders, manual-rate providers (today's DHL / Maersk).
-- Live rates from a multi-carrier API where available; only services valid for the route and product are shown.
-- Customer chooses a service or accepts the recommended one (cheapest / fastest / best value).
+### Phase 2 — Retailer integrations (needs: Best Buy key; eBay keys + Partner Network application)
+- Run the existing Best Buy and eBay connectors in production; status "connected" only after a live test.
+- Add connectors for further verified retailers through official APIs or authorised affiliate/product feeds.
+- Back Market: request partner or affiliate access; build the connector once terms are known.
+- Verification status and integration status shown separately for every retailer.
 
-### Phase 4 — Payment and commission engine (code now; live needs provider accounts)
-- Payment provider interface: M-Pesa (Kenya), card provider, affiliate checkout hand-off.
-- Per-line purchase model (affiliate / approved direct / assisted / split) recorded on each order.
-- Commission and fee ledger separate from retailer payments.
-- Direct supplier payment marked "implemented" only after a real approved integration passes a live test.
+### Phase 3 — Product catalogue
+- Automatic product imports from connected retailers; sample listings retired as live ones replace them.
+- Scheduled sync of prices, stock, images, identifiers, source URLs and last-checked time.
+- Variants (storage, colour, size) and conditions: New, Refurbished, Open Box, Used — never mixed up.
+- Pre-checkout re-verification of price and stock (already built) becomes active.
 
-### Phase 5 — Back Market and approval-based integrations (needs retailer approval)
-- Contact Back Market for partner or affiliate access; build the connector once terms are known.
-- eBay Order API and Best Buy Commerce API applications.
+### Phase 4 — Logistics (live rates need an EasyPost or Shippo account)
+- Shipping provider interface: carriers, freight forwarders and manual-rate providers (today's DHL / Maersk).
+- Delivery options and estimates per market; only services valid for the route and product are shown.
+- Tracking and landed-cost calculation per destination (duty/tax APIs such as Zonos or Avalara where useful).
 
-### Phase 6 — Verification and integration side by side
-- Admin shows verification status and integration status separately for every retailer, including direct-purchasing permission.
+### Phase 5 — Customer experience
+- Search across connected retailers, product comparisons, shopping cart, product requests and order management.
+- International address forms per market.
+
+### Phase 6 — Payments and commissions (not started by design)
+- International payment methods per market (card provider, others), alongside M-Pesa for Kenya.
+- Direct retailer payment where an approved integration supports it, marked implemented only after a live test with a real authorised integration.
+- HONEST IMPORTS revenue (service fee / commission) recorded separately from retailer payments.
+- Architecture already prepared: each market lists its payment methods, orders record their market and currency, and the server refuses checkout in markets without a working payment method.
 
 ## 5. Honest limits
 - No retailer has been verified; that remains the owner's decision.
