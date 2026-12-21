@@ -170,6 +170,7 @@ export function Header() {
                 ...NAV,
                 { href: "/request", label: "Request a product" },
                 { href: "/wishlist", label: "Wishlist" },
+                { href: "/compare", label: "Compare" },
                 { href: "/account", label: "My account" },
               ].map((n) => (
                 <li key={n.href}>

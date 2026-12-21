@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { carrierName, priceProduct, ships } from "@/lib/pricing";
 import { HOME_MARKET, marketView } from "@/lib/markets";
 import { hiddenReason } from "@/lib/catalog";
+import { addressProblems, intlPhone, kenyanMsisdn } from "@/lib/address";
 import { BLOCKED_STATUSES, retailerFor, returnSummary, toPublic } from "@/lib/retailers";
 import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
@@ -18,13 +19,14 @@ export class OrderError extends Error {
 
 export const newOrderId = () => "HI-" + randomBytes(6).toString("base64url").replace(/[-_]/g, "X").toUpperCase().slice(0, 8);
 
-export function normalisePhone(p: string) {
-  const d = p.replace(/\D/g, "");
-  if (/^0[17]\d{8}$/.test(d)) return "254" + d.slice(1);
-  if (/^254[17]\d{8}$/.test(d)) return d;
-  if (/^[17]\d{8}$/.test(d)) return "254" + d;
-  return null;
-}
+/** Kenyan mobile number for M-Pesa (2547…), or null. */
+export const normalisePhone = kenyanMsisdn;
+
+/** Does a phone number someone typed match the one on the order? Read with the order's market dialling code. */
+export const samePhone = (o: Order, typed: string) => {
+  const a = intlPhone(typed, o.market ?? HOME_MARKET);
+  return !!a && a === intlPhone(o.customer.phone, o.market ?? HOME_MARKET);
+};
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -91,8 +93,9 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
     country: mk.code,
     postcode: str(c.postcode, 20) || undefined,
   };
-  if (!customer.name || !customer.address || !customer.town || !customer.county) throw new OrderError("Please complete your name and delivery address.");
-  if (!normalisePhone(customer.phone)) throw new OrderError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
+  if (!customer.name || !customer.address || !customer.town) throw new OrderError("Please complete your name and delivery address.");
+  const problems = addressProblems(mk.code, customer);
+  if (problems.length) throw new OrderError(problems[0]);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new OrderError("Enter a valid email address.");
   if (input.acceptedReturnTerms !== true) throw new OrderError("Please confirm you have read the return terms for each item.");
 
@@ -168,7 +171,7 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
 
   await sql.query(
     `INSERT INTO orders (id, phone, email, total, payment_status, idempotency_key, data) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [order.id, normalisePhone(customer.phone), customer.email.toLowerCase(), order.total, order.payment.status, idempotencyKey, JSON.stringify(order)],
+    [order.id, intlPhone(customer.phone, mk.code), customer.email.toLowerCase(), order.total, order.payment.status, idempotencyKey, JSON.stringify(order)],
   );
   await audit("customer", "order_created", "orders", order.id, { total: order.total, lines: order.lines.length });
   return order;

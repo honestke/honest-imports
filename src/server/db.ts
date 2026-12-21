@@ -107,6 +107,10 @@ const SCHEMA = [
      id text PRIMARY KEY,
      data jsonb NOT NULL,
      updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE TABLE IF NOT EXISTS app_config (
+     id text PRIMARY KEY,
+     data jsonb NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now())`,
   `CREATE TABLE IF NOT EXISTS catalog_sync_runs (
      id bigserial PRIMARY KEY,
      at timestamptz NOT NULL DEFAULT now(),
@@ -192,4 +196,16 @@ export async function getRetailers(): Promise<RetailerRecord[]> {
 
 export async function getPublicRetailers(now: number): Promise<PublicRetailer[]> {
   return (await getRetailers()).map((r) => toPublic(r, now));
+}
+
+/* ---------- server-only configuration (never sent to the browser) ---------- */
+
+export async function getConfig<T>(id: string): Promise<T | null> {
+  await ensureDb();
+  const r = (await db().query(`SELECT data FROM app_config WHERE id = $1`, [id])) as { data: T }[];
+  return r[0]?.data ?? null;
+}
+export async function setConfig(id: string, data: unknown) {
+  await ensureDb();
+  await db().query(`INSERT INTO app_config (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = $2, updated_at = now()`, [id, JSON.stringify(data)]);
 }

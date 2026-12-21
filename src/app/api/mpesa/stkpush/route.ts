@@ -28,9 +28,11 @@ export async function POST(request: Request) {
   const { orderId } = (await request.json().catch(() => ({}))) as { orderId?: string };
   const order = orderId ? await getOrder(String(orderId).slice(0, 20)) : null;
   if (!order) return Response.json({ ok: false, reason: "Order not found." }, { status: 404 });
+  if (order.cancelledAt) return Response.json({ ok: false, reason: "This order was cancelled." }, { status: 409 });
   if (isPaid(order.payment.status)) return Response.json({ ok: false, reason: "This order is already paid." }, { status: 409 });
   const msisdn = normalisePhone(order.customer.phone);
   if (!msisdn) return Response.json({ ok: false, reason: "The order's phone number is not a valid M-Pesa number." }, { status: 400 });
+  if (order.currency && order.currency !== "KES") return Response.json({ ok: false, reason: "M-Pesa can only take payment for orders priced in Kenyan shillings." }, { status: 400 });
 
   const auth = await fetch(`${c.base}/oauth/v1/generate?grant_type=client_credentials`, {
     headers: { authorization: "Basic " + Buffer.from(`${c.key}:${c.secret}`).toString("base64") },

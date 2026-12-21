@@ -378,6 +378,8 @@ export interface Order {
   returnTermsAcceptedAt?: string;
   /** Carrier waybills, booking or container numbers added by staff. */
   shipments?: Shipment[];
+  /** The customer cancelled the order before paying. Nothing is bought or charged after this. */
+  cancelledAt?: string;
   events: TrackingEvent[];
 }
 

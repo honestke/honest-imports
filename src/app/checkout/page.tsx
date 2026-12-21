@@ -7,6 +7,7 @@ import { Summary, useCartTotals } from "@/components/CartTotals";
 import { ConditionBadge } from "@/components/Badges";
 import { RetailerStatusChip, ReturnLine, checkReturn } from "@/components/Trust";
 import { KENYA_COUNTIES } from "@/data/counties";
+import { addressFormat, addressProblems } from "@/lib/address";
 
 import { useStore, useMoney } from "@/lib/store";
 import type { Order } from "@/lib/types";
@@ -23,10 +24,14 @@ export default function CheckoutPage() {
     phone: a?.phone ?? "",
     email: a?.email ?? "",
     address: a?.addresses[0]?.address ?? "",
-    county: a?.addresses[0]?.county ?? "Nairobi",
+    county: a?.addresses[0]?.county ?? "",
     town: a?.addresses[0]?.town ?? "",
+    postcode: "",
     deliveryMethod: "Door delivery",
   });
+  const mkCode = store.view.market?.code ?? "KE";
+  const isKE = mkCode === "KE";
+  const af = addressFormat(mkCode);
   const [placed, setPlaced] = useState<Order | null>(null);
   const [pay, setPay] = useState<Pay>({ state: "idle" });
   const [error, setError] = useState("");
@@ -59,8 +64,9 @@ export default function CheckoutPage() {
 
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault();
-    if (!/^(?:\+?254|0)?[17]\d{8}$/.test(form.phone.replace(/\s/g, ""))) {
-      setError("Enter a valid Kenyan mobile number, e.g. 0712 345 678.");
+    const problems = addressProblems(mkCode, { ...form, county: isKE ? form.county || "Nairobi" : form.county });
+    if (problems.length) {
+      setError(problems.join(" "));
       return;
     }
     setError("");
@@ -72,7 +78,7 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "content-type": "application/json", "Idempotency-Key": idemKey },
         body: JSON.stringify({
-          customer: form,
+          customer: { ...form, county: isKE ? form.county || "Nairobi" : form.county },
           items: t.lines.map((l) => ({ productId: l.p.id, qty: l.item.qty, method: l.method })),
           acceptedReturnTerms: termsOk,
           market: store.view.market?.code,
@@ -189,8 +195,8 @@ export default function CheckoutPage() {
               <input id="c-name" className="input" required autoComplete="name" {...f("name")} />
             </div>
             <div>
-              <label className="label" htmlFor="c-phone">Phone (M-Pesa)</label>
-              <input id="c-phone" className="input" required type="tel" autoComplete="tel" placeholder="0712 345 678" {...f("phone")} />
+              <label className="label" htmlFor="c-phone">{isKE ? "Phone (M-Pesa)" : "Mobile phone (with country code)"}</label>
+              <input id="c-phone" className="input" required type="tel" autoComplete="tel" placeholder={af.phoneExample} {...f("phone")} />
             </div>
             <div>
               <label className="label" htmlFor="c-email">Email</label>
@@ -204,23 +210,36 @@ export default function CheckoutPage() {
               <input id="c-addr" className="input" required autoComplete="street-address" placeholder="Building, street, estate" {...f("address")} />
             </div>
             <div>
-              <label className="label" htmlFor="c-county">County</label>
-              <select id="c-county" className="input" {...f("county")}>
-                {KENYA_COUNTIES.map((c) => <option key={c}>{c}</option>)}
-              </select>
+              <label className="label" htmlFor="c-town">{isKE ? "Town" : "Town / city"}</label>
+              <input id="c-town" className="input" required autoComplete="address-level2" {...f("town")} />
             </div>
-            <div>
-              <label className="label" htmlFor="c-town">Town</label>
-              <input id="c-town" className="input" required {...f("town")} />
-            </div>
+            {af.region && (
+              <div>
+                <label className="label" htmlFor="c-county">{af.region}{af.regionOptional ? " (optional)" : ""}</label>
+                {isKE ? (
+                  <select id="c-county" className="input" value={form.county || "Nairobi"} onChange={(e) => setForm((x) => ({ ...x, county: e.target.value }))}>
+                    {KENYA_COUNTIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                ) : (
+                  <input id="c-county" className="input" autoComplete="address-level1" required={!af.regionOptional} {...f("county")} />
+                )}
+              </div>
+            )}
+            {af.postcode !== "none" && (
+              <div>
+                <label className="label" htmlFor="c-postcode">{af.postcodeLabel}{af.postcode === "optional" ? " (optional)" : ""}</label>
+                <input id="c-postcode" className="input" autoComplete="postal-code" required={af.postcode === "required"} placeholder={af.postcodeExample} {...f("postcode")} />
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label className="label" htmlFor="c-dm">Preferred delivery method</label>
               <select id="c-dm" className="input" {...f("deliveryMethod")}>
                 <option>Door delivery</option>
-                <option>Pickup at Nairobi office</option>
-                <option>Courier to upcountry town</option>
+                {isKE && <option>Pickup at Nairobi office</option>}
+                {isKE && <option>Courier to upcountry town</option>}
               </select>
             </div>
+            <p className="text-xs text-slate-500 sm:col-span-2">Delivering to {store.view.market?.name}. Change the country at the top of the page.</p>
           </fieldset>
           <div className="card p-5">
             <h2 className="font-bold text-navy-900">Shipping preference</h2>

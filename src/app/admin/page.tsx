@@ -17,8 +17,9 @@ import { ProductEditor, blankProduct } from "./ProductEditor";
 import { RetailerNetwork } from "./RetailerNetwork";
 import { Cases } from "./Cases";
 import { ImportFromRetailers, SyncRuns } from "./CatalogImport";
+import { LogisticsPanel, OrderQuotes } from "./LogisticsPanel";
 
-const TABS = ["Overview", "Products", "Pricing", "Markets", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
+const TABS = ["Overview", "Products", "Pricing", "Markets", "Logistics", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
 
 const stageOf = (o: Order) => Math.max(...o.events.map((e) => e.stage));
@@ -221,7 +222,7 @@ function Orders() {
             <button className="flex w-full flex-wrap items-center justify-between gap-3 text-left text-sm" onClick={() => { setOpen(open === o.id ? null : o.id); setEv({ stage: Math.min(s + 1, 10), note: "", reference: "" }); }} aria-expanded={open === o.id}>
               <span className="font-mono font-bold">{o.id}</span>
               <span>{o.customer.name} · {o.customer.phone}</span>
-              <span className={`chip ${isPaid(o.payment.status) ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{isPaid(o.payment.status) ? "Paid" : o.payment.status}</span>
+              <span className={`chip ${isPaid(o.payment.status) ? "bg-emerald-50 text-emerald-700" : o.cancelledAt ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800"}`}>{o.cancelledAt ? "Cancelled by customer" : isPaid(o.payment.status) ? "Paid" : o.payment.status}</span>
               <span className="text-slate-600">{ORDER_STAGES[s]}</span>
               <span className="font-semibold">{kes(o.total)}</span>
             </button>
@@ -254,7 +255,7 @@ function Orders() {
                     </>
                   )}
                   <h4 className="mt-3 font-bold text-navy-900">Deliver to</h4>
-                  <p>{o.customer.address}, {o.customer.town}, {o.customer.county} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
+                  <p>{o.customer.address}, {o.customer.town}{o.customer.county ? `, ${o.customer.county}` : ""}{o.customer.postcode ? ` ${o.customer.postcode}` : ""}{o.customer.country && o.customer.country !== "KE" ? ` · ${o.customer.country}` : ""} · {o.customer.deliveryMethod}<br />{o.customer.email}</p>
                   {!!o.shipments?.length && (
                     <>
                       <h4 className="mt-3 font-bold text-navy-900">Shipments</h4>
@@ -278,6 +279,7 @@ function Orders() {
                       <p className="mt-1 text-[11px] text-slate-600">Only after checking the receipt and amount ({kes(o.total)}) on the business M-Pesa statement. Online M-Pesa payments are confirmed by Safaricom&apos;s callback instead.</p>
                     </form>
                   )}
+                  <OrderQuotes orderId={o.id} />
                   {isPaid(o.payment.status) && (
                     <form className="rounded-lg bg-navy-50 p-3" onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const form = e.currentTarget; try { await admin.orderAction(o.id, { action: "add_shipment", carrier: fd.get("carrier"), ref: fd.get("ref") }); form.reset(); store.notify("Shipment added"); } catch (err) { store.notify((err as Error).message); } }}>
                       <span className="label">Add shipment</span>
@@ -500,6 +502,7 @@ export default function AdminPage() {
             {tab === "Requests" && <Requests />}
             {tab === "Support" && <Support />}
             {tab === "Catalogue sync" && <Sync />}
+            {tab === "Logistics" && <LogisticsPanel />}
           </AdminProvider>
         )}
       </div>

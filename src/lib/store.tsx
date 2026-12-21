@@ -46,6 +46,8 @@ interface State {
   retailers: PublicRetailer[];
   cart: CartItem[];
   wishlist: string[];
+  /** Products picked for side-by-side comparison (up to 4). */
+  compare: string[];
   orders: Order[];
   requests: ProductRequest[];
   tickets: SupportTicket[];
@@ -66,6 +68,7 @@ const initial: State = {
   retailers: SEED_RETAILERS.map((r) => toPublic(r, 0)),
   cart: [],
   wishlist: [],
+  compare: [],
   orders: [],
   requests: [],
   tickets: [],
@@ -107,6 +110,8 @@ interface Ctx extends State {
   updateCart: (id: string, patch: Partial<CartItem>) => void;
   removeFromCart: (id: string) => void;
   toggleWishlist: (id: string) => void;
+  /** Add or remove a product from the comparison (max 4; the oldest drops off). */
+  toggleCompare: (id: string) => void;
   price: (p: Product, m: ShippingMethod) => ReturnType<typeof priceProduct>;
   /** Product fits the method and that carrier's rates are confirmed. */
   ships: (p: Product, m: ShippingMethod) => boolean;
@@ -152,6 +157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
         if (saved.products) saved.products = saved.products.map(migrateSample);
+        saved.compare ??= [];
         // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time load from localStorage after mount
         setState((s) => ({ ...s, ...saved, settings: { ...s.settings, ...saved.settings } }));
       }
@@ -219,6 +225,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateCart: (id, patch) =>
         set("cart", (c) => c.map((i) => (i.productId === id ? { ...i, ...patch } : i))),
       removeFromCart: (id) => set("cart", (c) => c.filter((i) => i.productId !== id)),
+      toggleCompare: (id) =>
+        set("compare", (c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id].slice(-4))),
       toggleWishlist: (id) =>
         set("wishlist", (w) => (w.includes(id) ? w.filter((x) => x !== id) : [...w, id])),
       price: (p, m) => priceProduct(view, p, m),

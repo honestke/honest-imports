@@ -111,7 +111,7 @@ export function countSync(id: string, offers: number) {
 }
 
 /** Saved so the result survives restarts and is the same on every server instance. */
-async function saveTest(id: string, r: TestResult) {
+export async function saveTest(id: string, r: TestResult) {
   try {
     await ensureDb();
     await db().query(`INSERT INTO connector_tests (id, data) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET data = $2, updated_at = now()`, [id, JSON.stringify(r)]);

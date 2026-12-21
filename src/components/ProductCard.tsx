@@ -19,7 +19,8 @@ const COND: Record<Condition, string> = {
 
 export function ProductCard({ p }: { p: Product }) {
   const kes = useMoney();
-  const { price, ships, carrier, settings, view, addToCart, toggleWishlist, wishlist, hydrated, retailer } = useStore();
+  const { price, ships, carrier, settings, view, addToCart, toggleWishlist, wishlist, hydrated, retailer, compare, toggleCompare } = useStore();
+  const comparing = hydrated && compare.includes(p.id);
   const rt = retailer(p);
   const air = ships(p, "air") ? price(p, "air") : null;
   const sea = ships(p, "sea") ? price(p, "sea") : null;
@@ -96,6 +97,12 @@ export function ProductCard({ p }: { p: Product }) {
           >
             Add to bag
           </button>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={comparing} onChange={() => toggleCompare(p.id)} aria-label={`Compare ${p.name}`} /> Compare
+          </label>
+          {comparing && compare.length > 1 && <Link href="/compare" className="font-semibold text-brand hover:underline">Compare {compare.length} →</Link>}
         </div>
       </div>
     </article>

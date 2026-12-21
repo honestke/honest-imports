@@ -10,7 +10,7 @@ import {
 } from "@/lib/retailers";
 import type { Order } from "@/lib/types";
 import { audit, db, ensureDb } from "./db";
-import { OrderError, getOrder, normalisePhone } from "./orders";
+import { OrderError, getOrder, samePhone } from "./orders";
 
 export const MAX_FILES = 3;
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -20,9 +20,8 @@ const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0
 
 /** The order, if the phone number matches the one used at checkout. */
 export async function orderForCustomer(orderId: string, phone: string): Promise<Order> {
-  const p = normalisePhone(phone);
-  const order = p ? await getOrder(orderId.toUpperCase().slice(0, 20)) : null;
-  if (!order || normalisePhone(order.customer.phone) !== p) throw new OrderError("No order matches that order number and phone number.", 404);
+  const order = phone.trim() ? await getOrder(orderId.toUpperCase().slice(0, 20)) : null;
+  if (!order || !samePhone(order, phone)) throw new OrderError("No order matches that order number and phone number.", 404);
   return order;
 }
 

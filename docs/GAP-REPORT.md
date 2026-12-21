@@ -99,7 +99,7 @@ Done (commit e077d6b):
 - Checkout opens only where a payment method exists; today that is Kenya (M-Pesa).
 
 Still to do:
-- Shipping destinations per market tied to the logistics work in Phase 4.
+- Shipping destinations per market: done. Each market has its own freight rates, carriers and delivery times (Admin → Markets), its own address form at checkout, and orders record the delivery country.
 - Translations: languages are stored per market, but the site is in English only.
 
 ### Phase 2 — Retailer integrations (needs: Best Buy key; eBay keys + Partner Network application)
@@ -134,9 +134,25 @@ Waiting on owner: a connected retailer (Best Buy key, eBay keys or an approved a
 - Delivery options and estimates per market; only services valid for the route and product are shown.
 - Tracking and landed-cost calculation per destination (duty/tax APIs such as Zonos or Avalara where useful).
 
+Done (needs no keys):
+- Logistics providers (Admin → Logistics) with real status: owner-entered carrier rates (what customer prices use), EasyPost live quotes and DHL Shipment Tracking. Each API shows Connected only after a test with its key passes.
+- Staff live quotes per order: from the US/UK warehouse to the customer's address, one parcel from the items' weight and size, customs details sent for international quotes. Quotes never change customer prices. Warehouse addresses are stored server-side only.
+- Customer tracking page shows DHL's own scan events for DHL waybills (cached 30 minutes); Maersk keeps the link to Maersk tracking.
+- Delivery options already shown only when the product fits the method, the carrier serves that origin and its rates are confirmed; products without weight and size are not offered shipping.
+
+Waiting on the owner: EASYPOST_API_KEY (easypost.com) and DHL_API_KEY (developer.dhl.com), then press Test connection. The DHL connection follows DHL's documented Unified Tracking format; DHL's docs page blocked automated reading, so it is unproven until that test passes.
+
 ### Phase 5 — Customer experience
 - Search across connected retailers, product comparisons, shopping cart, product requests and order management.
 - International address forms per market.
+
+Done:
+- International address forms per market: region (County, State, Province, Emirate…), postcode rules (US ZIP, UK postcode, Canadian and South African postal codes) and phone numbers with country codes. The server checks the same rules; M-Pesa still accepts only Kenyan numbers and KSh orders.
+- Product comparison: customers tick Compare on up to four products and see price, delivered estimate, condition, retailer verification, stock, warranty, price-check date and every stated spec side by side (/compare).
+- Order management: customers can cancel an unpaid order from the tracking page. Refused once a payment is paid, pending or under review; M-Pesa refuses cancelled orders.
+- Wishlist, compare, shop, home, retailer and product pages show only products in the shop.
+
+Still to do: translations (the site is English only).
 
 ### Phase 6 — Payments and commissions (not started by design)
 - International payment methods per market (card provider, others), alongside M-Pesa for Kenya.
