@@ -14,6 +14,7 @@ import { CATEGORIES, SAMPLE_PRODUCTS } from "@/data/catalog";
 import { SEED_RETAILERS } from "@/data/retailers";
 import { retailerFor, toPublic, type PublicRetailer } from "./retailers";
 import { DEFAULT_SETTINGS, priceProduct, ships, carrierName } from "./pricing";
+import { hiddenReason } from "./catalog";
 import { HOME_MARKET, fmtMoney, marketView, shownMarkets, type LiveFx } from "./markets";
 import type {
   Account,
@@ -98,6 +99,10 @@ interface Ctx extends State {
   now: number | null;
   set: <K extends keyof State>(k: K, v: State[K] | ((prev: State[K]) => State[K])) => void;
   product: (id: string) => Product | undefined;
+  /** Products customers can see: real retailer data, recently checked. Admin works with `products`. */
+  listed: Product[];
+  /** Why a product is hidden from customers, or null when it is listed. */
+  hidden: (p: Product) => string | null;
   addToCart: (id: string, method: ShippingMethod, qty?: number) => void;
   updateCart: (id: string, patch: Partial<CartItem>) => void;
   removeFromCart: (id: string) => void;
@@ -187,6 +192,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => {
     const byId = new Map(state.products.map((p) => [p.id, p]));
+    const hidden = (p: Product) => hiddenReason(p, state.settings, now);
+    const listed = state.products.filter((p) => !hidden(p));
     return {
       ...state,
       hydrated,
@@ -197,6 +204,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toast,
       notify,
       product: (id) => byId.get(id),
+      listed,
+      hidden,
       addToCart: (id, method, qty = 1) => {
         set("cart", (c) => {
           const found = c.find((i) => i.productId === id);

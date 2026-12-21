@@ -60,7 +60,7 @@ export function Footer() {
         </div>
         <div className="mt-[30px] flex flex-col justify-between gap-[15px] border-t border-[#293548] pt-[18px] text-[11px] text-[#8c9bb0] sm:flex-row">
           <span>© 2026 HONEST IMPORTS. All rights reserved.</span>
-          <span>Sample listings use indicative prices · Final landed costs confirmed before payment.</span>
+          <span>Prices are as last checked with each retailer · Final landed costs confirmed before payment.</span>
         </div>
       </div>
     </footer>

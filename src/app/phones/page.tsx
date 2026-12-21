@@ -18,7 +18,7 @@ const LEVELS = [
 
 export default function PhonesPage() {
   const kes = useMoney();
-  const { products, source, price, addToCart, settings, ships, carrier, retailer } = useStore();
+  const { listed: products, source, price, addToCart, settings, ships, carrier, retailer } = useStore();
   const [brand, setBrand] = useState("");
   const [cond, setCond] = useState("");
   const phones = products.filter(

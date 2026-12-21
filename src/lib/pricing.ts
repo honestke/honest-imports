@@ -8,6 +8,7 @@ import type {
   ShippingMethod,
 } from "./types";
 import { fmtMoney } from "./markets";
+import { hasShippingDetails } from "./catalog";
 
 /**
  * Starting values only. Every figure is a placeholder to be confirmed by the
@@ -238,9 +239,11 @@ export function carrierAvailable(s: Pick<PricingSettings, "seaCarrier" | "carrie
 /** A product can be ordered by a method only if it fits, the carrier serves it and its rates are set. */
 export function ships(
   s: Pick<PricingSettings, "seaCarrier" | "carrierRates" | "carrierQuality">,
-  p: Pick<Product, "airEligible" | "seaEligible"> & { country?: Country },
+  p: Pick<Product, "airEligible" | "seaEligible"> & { country?: Country; weightKg?: number; dimsCm?: [number, number, number] },
   m: ShippingMethod,
 ) {
+  // Freight can't be priced without weight and size (products imported from a feed may not have them yet).
+  if (p.weightKg !== undefined && !hasShippingDetails({ weightKg: p.weightKg, dimsCm: p.dimsCm ?? [0, 0, 0] })) return false;
   return (m === "air" ? p.airEligible : p.seaEligible) && ratesSet(s, m) && carrierAvailable(s, m, p.country);
 }
 

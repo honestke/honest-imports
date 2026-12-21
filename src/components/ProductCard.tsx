@@ -103,6 +103,9 @@ export function ProductCard({ p }: { p: Product }) {
 }
 
 export function ProductGrid({ items }: { items: Product[] }) {
+  const { catalogSource } = useStore();
+  if (!items.length && catalogSource !== "server")
+    return <p className="col-span-full p-[45px] text-center text-slate-500">Loading products…</p>;
   if (!items.length)
     return (
       <p className="col-span-full rounded-2xl border border-dashed border-slate-200 p-[45px] text-center text-slate-500">

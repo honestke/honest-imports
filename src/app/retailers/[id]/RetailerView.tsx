@@ -27,7 +27,7 @@ export function RetailerView({ id }: { id: string }) {
       </div>
     );
   const verified = isVerifiedStatus(r.status);
-  const products = store.products.filter((p) => retailerFor([r], p) && !p.tags.includes("customer-import"));
+  const products = store.listed.filter((p) => retailerFor([r], p) && !p.tags.includes("customer-import"));
   return (
     <div className="container-x py-10">
       <Link href="/retailers" className="text-sm text-slate-500 hover:underline">← Retailer network</Link>

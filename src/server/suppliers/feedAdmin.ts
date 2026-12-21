@@ -8,7 +8,7 @@ import { type FeedConfig, type FeedField, getFeed, saveFeed } from "./feed";
 
 export class FeedInputError extends Error {}
 
-const FIELDS: FeedField[] = ["id", "title", "link", "price", "salePrice", "currency", "availability", "condition", "image", "brand", "gtin", "mpn"];
+const FIELDS: FeedField[] = ["id", "title", "link", "price", "salePrice", "currency", "availability", "condition", "image", "brand", "gtin", "mpn", "groupId", "colour", "size"];
 
 function privateIp(ip: string) {
   if (ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80")) return true;

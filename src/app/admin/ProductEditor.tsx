@@ -20,8 +20,9 @@ export const blankProduct = (): Product => ({
   currency: "GBP",
   isSample: false,
   priceCheckedAt: new Date().toISOString().slice(0, 10),
-  weightKg: 1,
-  dimsCm: [30, 20, 10],
+  // Entered from the retailer's listing; nothing is shipped until weight and size are filled in.
+  weightKg: 0,
+  dimsCm: [0, 0, 0],
   customsClass: "general",
   airEligible: true,
   seaEligible: true,
@@ -119,6 +120,20 @@ export function ProductEditor({ initial, onClose }: { initial: Product; onClose:
             <label className="label" htmlFor="pe-group">Model group (for comparing options)</label>
             <input id="pe-group" className="input" value={p.modelGroup ?? ""} placeholder="e.g. iphone-17-pro-256" onChange={(e) => up("modelGroup", e.target.value.trim().toLowerCase() || undefined)} />
           </div>
+          <fieldset className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:col-span-2 sm:grid-cols-4">
+            <legend className="px-1 text-xs font-semibold text-slate-500">Variant (customers switch between products with the same family and condition)</legend>
+            <div>
+              <label className="label" htmlFor="pe-family">Family</label>
+              <input id="pe-family" className="input" value={p.family ?? ""} placeholder="e.g. iphone-17-pro" onChange={(e) => up("family", e.target.value.trim().toLowerCase() || undefined)} />
+            </div>
+            {(["storage", "colour", "size"] as const).map((k) => (
+              <div key={k}>
+                <label className="label capitalize" htmlFor={`pe-v-${k}`}>{k}</label>
+                <input id={`pe-v-${k}`} className="input" value={p.variant?.[k] ?? ""} placeholder={k === "storage" ? p.phone?.storage ?? "" : k === "colour" ? p.phone?.colour ?? "" : ""}
+                  onChange={(e) => { const v = { ...p.variant, [k]: e.target.value || undefined }; up("variant", Object.values(v).some(Boolean) ? v : undefined); }} />
+              </div>
+            ))}
+          </fieldset>
           <div>
             <label className="label" htmlFor="pe-avail">Availability</label>
             <select id="pe-avail" className="input" value={p.availability} onChange={(e) => up("availability", e.target.value as Availability)}>

@@ -96,6 +96,12 @@ export interface Product {
   conditionInfo?: ConditionInfo;
   /** Groups the same model across conditions and retailers for comparison, e.g. "iphone-17-pro-256". */
   modelGroup?: string;
+  /** Groups variants of one product (storage, colour, size) so customers can switch between them, e.g. "iphone-17-pro". */
+  family?: string;
+  /** What makes this variant different, as the retailer states it. Phones fall back to phone.storage / phone.colour. */
+  variant?: { storage?: string; colour?: string; size?: string };
+  /** Barcode (GTIN / EAN / UPC) from the retailer, when supplied. */
+  gtin?: string;
   country: Country;
   retailer: string;
   /** What kind of seller this is. Only displayed as "verified" if verifiedAt is set. */
@@ -181,6 +187,8 @@ export interface PricingSettings {
   marginMin: number;
   /** Countries sold into. Kenya's rates and taxes are the fields above. */
   markets?: import("./markets").MarketConfig[];
+  /** Which products customers can see (see lib/catalog). */
+  catalog?: import("./catalog").CatalogSettings;
   /** Extra import levies on the customs value (markets other than Kenya). */
   levies?: import("./markets").Levy[];
   /** Set only on a market view (see marketView): which market these figures are for. */

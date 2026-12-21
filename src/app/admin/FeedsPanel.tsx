@@ -33,6 +33,9 @@ const FIELDS: [string, string, boolean][] = [
   ["brand", "Brand", false],
   ["gtin", "GTIN / EAN / UPC", false],
   ["mpn", "MPN / model", false],
+  ["groupId", "Variant group (item_group_id)", false],
+  ["colour", "Colour", false],
+  ["size", "Size", false],
 ];
 
 const when = (iso?: string) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "Never");

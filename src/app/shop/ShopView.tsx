@@ -25,7 +25,7 @@ type Filters = {
 const AVAILS = ["In Stock", "Limited", "On Request", "Unavailable"];
 
 function Inner({ init }: { init: Filters }) {
-  const { products, categories, source, price, ships, carrier } = useStore();
+  const { listed: products, categories, source, price, ships, carrier } = useStore();
   const [f, setF] = useState<Filters>(init);
   const [showFilters, setShowFilters] = useState(false);
   const upd = (k: keyof Filters) => (e: { target: { value: string } }) =>

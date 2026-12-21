@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { carrierName, priceProduct, ships } from "@/lib/pricing";
 import { HOME_MARKET, marketView } from "@/lib/markets";
+import { hiddenReason } from "@/lib/catalog";
 import { BLOCKED_STATUSES, retailerFor, returnSummary, toPublic } from "@/lib/retailers";
 import { buildProcurement, computeSplit, isPaid } from "@/lib/settlement";
 import type { Order, PaymentStatus, Procurement, Product, ShippingMethod, TrackingEvent } from "@/lib/types";
@@ -105,6 +106,8 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
   const lines = items.map((i) => {
     const p = products.get(i.productId);
     if (!p) throw new OrderError("An item in your bag is no longer in our catalogue. Please remove it.", 409);
+    if (hiddenReason(p, settings, now))
+      throw new OrderError(`${p.name} isn't in our shop right now because its retailer details couldn't be confirmed. Please remove it or ask us for a quote.`, 409);
     if (p.availability === "Unavailable") throw new OrderError(`${p.name} is currently unavailable.`, 409);
     const retailer = retailerFor(network, p);
     if (retailer && BLOCKED_STATUSES.includes(retailer.status))

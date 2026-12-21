@@ -77,6 +77,11 @@ export interface NormalizedOffer {
   seller?: { name: string; feedbackPct?: number; feedbackCount?: number };
   shippingNote?: string;
   weightKg?: number;
+  /** Retailer's variant group (Google Shopping item_group_id) and the variant's own attributes. */
+  groupId?: string;
+  colour?: string;
+  size?: string;
+  gtin?: string;
   /** ISO time this offer was fetched from the supplier. */
   fetchedAt: string;
   /** "live" = straight from the supplier's API just now; "manual" = staff entered. */

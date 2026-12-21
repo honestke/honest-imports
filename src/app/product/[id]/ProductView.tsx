@@ -12,6 +12,7 @@ import { ProductGallery } from "@/components/ProductGallery";
 import { CostBreakdown, ShippingToggle, WeightExplainer } from "@/components/Shipping";
 import { compatibility, countryName, fmtDate, specGroups, warrantyNote } from "@/lib/listing";
 import { arrivalWindow, defaultMethod, money } from "@/lib/pricing";
+import { variantChoices } from "@/lib/catalog";
 import { sendTicket } from "@/lib/inbox";
 import { useStore, useMoney } from "@/lib/store";
 import { type PriceBreakdown, type Product, type ShippingMethod, availabilityLabel } from "@/lib/types";
@@ -24,7 +25,24 @@ export function ProductView({ id }: { id: string }) {
   const now = store.now;
   const [method, setMethod] = useState<ShippingMethod | null>(null);
   const [qty, setQty] = useState(1);
+  const hiddenWhy = p && !p.tags.includes("customer-import") ? store.hidden(p) : null;
 
+  if (hiddenWhy && store.catalogSource !== "server") return <div className="container-x py-20 text-center text-slate-500">Loading product…</div>;
+  if (p && hiddenWhy) {
+    return (
+      <div className="container-x py-20 text-center">
+        <h1 className="h-section">{p.name} isn&apos;t in the shop right now</h1>
+        <p className="mx-auto mt-2 max-w-xl text-slate-500">
+          We only list products whose price, stock and details we have loaded from the retailer and checked recently. This one
+          hasn&apos;t been, so we won&apos;t show a price for it. We can still check it for you.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <Link href={`/request?name=${encodeURIComponent(p.name)}`} className="btn-primary">Ask us to source it</Link>
+          <Link href="/shop" className="btn-outline">Back to shop</Link>
+        </div>
+      </div>
+    );
+  }
   if (!p) {
     return (
       <div className="container-x py-20 text-center">
@@ -47,7 +65,7 @@ export function ProductView({ id }: { id: string }) {
   const cat = store.categories.find((c) => c.id === p.category);
   const unavailable = p.availability === "Unavailable";
   const arrival = (x: PriceBreakdown) => arrivalWindow(x.daysMin, x.daysMax, now);
-  const similar = store.products
+  const similar = store.listed
     .filter((x) => x.id !== p.id && x.category === p.category && !x.tags.includes("customer-import") && x.availability !== "Unavailable")
     .sort((a, c) => Number(c.subcategory === p.subcategory) - Number(a.subcategory === p.subcategory))
     .slice(0, 3);
@@ -81,7 +99,9 @@ export function ProductView({ id }: { id: string }) {
             {p.brand} · Model {p.model}
           </p>
 
-          {p.phone && (
+          {variantChoices(p, store.listed).length > 0 ? (
+            <Variants p={p} listed={store.listed} />
+          ) : p.phone && (
             <div className="mt-4 flex flex-wrap gap-2 text-sm">
               <Option k="Storage" v={p.phone.storage} />
               <Option k="Colour" v={p.phone.colour} />
@@ -308,6 +328,29 @@ export function ProductView({ id }: { id: string }) {
       </section>
 
       {similar.length > 0 && <Compare p={p} others={similar} />}
+    </div>
+  );
+}
+
+/** Other storage sizes, colours or sizes of the same product, in the same condition. */
+function Variants({ p, listed }: { p: Product; listed: Product[] }) {
+  return (
+    <div className="mt-4 space-y-3 text-sm">
+      {variantChoices(p, listed).map((c) => (
+        <div key={c.key}>
+          <div className="mb-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">{c.key}</div>
+          <div className="flex flex-wrap gap-2">
+            {c.options.map((o) =>
+              o.current ? (
+                <span key={o.value} aria-current="true" className="rounded-xl border-2 border-brand bg-[#eef3ff] px-3 py-1.5 font-semibold text-navy-900 dark:bg-[#15244a]">{o.value}</span>
+              ) : (
+                <Link key={o.value} href={`/product/${o.productId}`} className="rounded-xl border-2 border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:border-brand">{o.value}</Link>
+              ),
+            )}
+          </div>
+        </div>
+      ))}
+      <p className="text-[11px] text-slate-500">Each option is a separate listing with its own price and stock, all in {p.condition} condition.</p>
     </div>
   );
 }
@@ -575,7 +618,7 @@ function BuyingOptions({ p }: { p: Product }) {
   const kes = useMoney();
   const store = useStore();
   const key = (x: Product) => (x.modelGroup || `${x.brand} ${x.name}`).trim().toLowerCase();
-  const options = store.products.filter((x) => key(x) === key(p) && !x.tags.includes("customer-import"));
+  const options = store.listed.filter((x) => key(x) === key(p) && !x.tags.includes("customer-import"));
   if (options.length < 2) return null;
   const price = (x: Product) => {
     const m = [store.ships(x, "air") && "air", store.ships(x, "sea") && "sea"].filter(Boolean) as ("air" | "sea")[];

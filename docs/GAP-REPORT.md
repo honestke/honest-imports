@@ -121,6 +121,14 @@ Waiting on the owner:
 - Variants (storage, colour, size) and conditions: New, Refurbished, Open Box, Used — never mixed up.
 - Pre-checkout re-verification of price and stock (already built) becomes active.
 
+Done (needs no keys):
+- The shop lists only products whose retailer data actually loaded: real price (not sample data), a retailer product link and a price check within the owner's limit (30 days by default). Sample listings are hidden unless the owner switches them on. Hidden products stay in Admin with the reason shown, open as "not in the shop right now", and the server refuses to sell them.
+- Import from connected retailers: Admin → Catalogue sync searches connected feeds/APIs and imports chosen offers (title, price, condition, grade, stock, photos, link, barcode, variant attributes) as linked products. Weight and size are left empty, so shipping isn't priced until staff enter them.
+- Daily sync (03:00 UTC, Vercel cron, needs `CRON_SECRET`) plus "Sync now": re-downloads feeds, refreshes linked products' price, stock and photos, marks delisted ones Unavailable, and leaves unreachable ones to age out of the shop. Run history is kept.
+- Variants: products share a family; the product page lets customers switch storage, colour or size, only between listings in the same condition. Feeds' item_group_id, colour and size columns map automatically.
+
+Waiting on owner: a connected retailer (Best Buy key, eBay keys or an approved affiliate feed). Until then the shop shows only the hand-checked listings.
+
 ### Phase 4 — Logistics (live rates need an EasyPost or Shippo account)
 - Shipping provider interface: carriers, freight forwarders and manual-rate providers (today's DHL / Maersk).
 - Delivery options and estimates per market; only services valid for the route and product are shown.

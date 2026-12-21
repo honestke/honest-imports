@@ -3,7 +3,7 @@ import type { NormalizedOffer, TestResult } from "./types";
 
 /** Pure feed parsing and normalising: no network or database, so it can be tested on its own. */
 
-export type FeedField = "id" | "title" | "link" | "price" | "salePrice" | "currency" | "availability" | "condition" | "image" | "brand" | "gtin" | "mpn";
+export type FeedField = "id" | "title" | "link" | "price" | "salePrice" | "currency" | "availability" | "condition" | "image" | "brand" | "gtin" | "mpn" | "groupId" | "colour" | "size";
 
 export interface FeedConfig {
   id: string;
@@ -35,6 +35,9 @@ const ALIASES: Record<FeedField, string[]> = {
   brand: ["brand", "brand_name", "manufacturer"],
   gtin: ["gtin", "ean", "upc", "isbn", "product_gtin"],
   mpn: ["mpn", "model_number", "manufacturer_part_number"],
+  groupId: ["item_group_id", "group_id", "parent_id", "parent_sku", "parent_product_id"],
+  colour: ["color", "colour", "product_color", "product_colour"],
+  size: ["size", "product_size"],
 };
 
 const MAX_OFFERS = 20_000;
@@ -218,6 +221,10 @@ export function toOffers(cfg: FeedConfig, rows: Row[], fetchedAt: string) {
       stock: mapStock(get(row, "availability")),
       images: /^https:\/\//i.test(img) ? [img] : [],
       url: link,
+      groupId: get(row, "groupId").slice(0, 120) || undefined,
+      colour: get(row, "colour").slice(0, 60) || undefined,
+      size: get(row, "size").slice(0, 60) || undefined,
+      gtin: get(row, "gtin").replace(/\D/g, "").slice(0, 14) || undefined,
       fetchedAt,
       priceSource: "live",
     });

@@ -111,7 +111,7 @@ export function Integrations() {
   const sync = async (s: Supplier) => {
     const items = linked(s.id);
     if (!items.length) {
-      setNote(`No catalogue products are linked to ${s.name} yet. Add one from the live search on the shop or link it in the product editor.`);
+      setNote(`No catalogue products are linked to ${s.name} yet. Import one under Catalogue sync, or link it in the product editor.`);
       return;
     }
     setBusy(s.id);

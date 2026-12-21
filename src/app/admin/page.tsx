@@ -7,6 +7,7 @@ import { kes, money, trackingUrl } from "@/lib/pricing";
 import { useStore } from "@/lib/store";
 import { ORDER_STAGES, type Order, type Product } from "@/lib/types";
 import { isPaid } from "@/lib/settlement";
+import { DEFAULT_MAX_PRICE_AGE_DAYS, hasShippingDetails } from "@/lib/catalog";
 import { AdminProvider, useAdmin } from "./AdminContext";
 import { BuyingQueue } from "./BuyingQueue";
 import { Integrations } from "./Integrations";
@@ -15,6 +16,7 @@ import { PricingPanel } from "./PricingPanel";
 import { ProductEditor, blankProduct } from "./ProductEditor";
 import { RetailerNetwork } from "./RetailerNetwork";
 import { Cases } from "./Cases";
+import { ImportFromRetailers, SyncRuns } from "./CatalogImport";
 
 const TABS = ["Overview", "Products", "Pricing", "Markets", "Orders", "Buying queue", "Verified Retailer Network", "Protection cases", "Retailer integrations", "Customers", "Requests", "Support", "Catalogue sync"] as const;
 type Tab = (typeof TABS)[number];
@@ -73,6 +75,38 @@ function Overview() {
   );
 }
 
+/** Owner's controls over which products customers see. */
+function ShopVisibility() {
+  const store = useStore();
+  const cat = store.settings.catalog ?? {};
+  const items = store.products.filter((p) => !p.tags.includes("customer-import"));
+  const shown = items.filter((p) => !store.hidden(p)).length;
+  const set = (patch: typeof cat) => store.set("settings", (s) => ({ ...s, catalog: { ...s.catalog, ...patch } }));
+  return (
+    <div className="card space-y-3 p-4 text-sm">
+      <div>
+        <b className="text-navy-900">{shown} of {items.length} products are shown to customers.</b>{" "}
+        <span className="text-slate-600">
+          The shop lists only products whose retailer details have actually loaded: a real price (not sample data), a retailer product
+          link, and a price check within the limit below. Hidden products stay here and can&apos;t be ordered.
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={!!cat.showSamples} onChange={(e) => set({ showSamples: e.target.checked })} />
+          Also show sample listings (labelled as sample prices)
+        </label>
+        <label className="flex items-center gap-2">
+          Hide a product if its price hasn&apos;t been re-checked for
+          <input type="number" min={0} max={365} className="input w-20 py-1" value={cat.maxPriceAgeDays ?? DEFAULT_MAX_PRICE_AGE_DAYS}
+            onChange={(e) => set({ maxPriceAgeDays: Math.max(0, Math.min(365, Math.floor(Number(e.target.value) || 0))) })} />
+          days (0 = never)
+        </label>
+      </div>
+    </div>
+  );
+}
+
 function Products() {
   const store = useStore();
   const [q, setQ] = useState("");
@@ -119,6 +153,8 @@ function Products() {
       </div>
       {msg && <p className="text-sm text-slate-600">{msg}</p>}
 
+      <ShopVisibility />
+
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
@@ -130,10 +166,13 @@ function Products() {
                 <td className="p-3">
                   <Link href={`/product/${p.id}`} className="font-semibold text-navy-900 hover:underline">{p.name}</Link>
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-500"><ConditionBadge c={p.condition} /> {p.brand} · {p.category}{p.tags.includes("customer-import") && " · customer import"}</div>
+                  {!p.tags.includes("customer-import") && (store.hidden(p)
+                    ? <div className="mt-1 text-[11px] font-semibold text-amber-700">Hidden from shop: {store.hidden(p)}</div>
+                    : <div className="mt-1 text-[11px] font-semibold text-emerald-700">Shown in shop</div>)}
                 </td>
                 <td className="p-3">{p.retailer}<div className="text-xs text-slate-500">{p.country} · {p.sellerType}</div></td>
                 <td className="p-3 tabular-nums">{money(p.supplierPrice, p.currency)}{p.isSample && <div className="text-[11px] text-gold-600">sample</div>}<div className="text-[11px] text-slate-400">checked {p.priceCheckedAt.slice(0, 10)}</div></td>
-                <td className="p-3 tabular-nums">{p.airEligible ? kes(store.price(p, "air").total) : "—"}<br />{p.seaEligible ? kes(store.price(p, "sea").total) : "—"}</td>
+                <td className="p-3 tabular-nums">{!hasShippingDetails(p) ? <span className="text-xs text-amber-700">Needs weight &amp; size</span> : <>{p.airEligible ? kes(store.price(p, "air").total) : "—"}<br />{p.seaEligible ? kes(store.price(p, "sea").total) : "—"}</>}</td>
                 <td className="p-3">
                   <select aria-label={`Availability of ${p.name}`} className="input w-auto py-1 text-xs" value={p.availability} onChange={(e) => store.set("products", (ps) => ps.map((x) => (x.id === p.id ? { ...x, availability: e.target.value as Product["availability"] } : x)))}>
                     {["In Stock", "Limited", "On Request", "Unavailable"].map((a) => <option key={a}>{a}</option>)}
@@ -353,24 +392,28 @@ function Sync() {
   catalogue.forEach((p) => groups.set(key(p), [...(groups.get(key(p)) ?? []), p]));
   const dupes = [...groups.values()].filter((g) => g.length > 1);
   const [now] = useState(() => Date.now());
-  const stale = catalogue.filter((p) => (now - new Date(p.priceCheckedAt).getTime()) / 86400000 > 7);
+  const maxAge = store.settings.catalog?.maxPriceAgeDays ?? DEFAULT_MAX_PRICE_AGE_DAYS;
+  const stale = maxAge > 0 ? catalogue.filter((p) => !p.isSample && (now - new Date(p.priceCheckedAt).getTime()) / 86400000 > Math.max(1, maxAge - 7)) : [];
 
   return (
     <div className="space-y-5">
       <div className="card p-5 text-sm">
-        <h3 className="font-bold text-navy-900">Supplier integrations</h3>
+        <h3 className="font-bold text-navy-900">Where catalogue data comes from</h3>
         <p className="mt-1 text-slate-600">
-          Live connections (eBay, Best Buy) are managed under Retailer integrations. Other prices update when an administrator edits
-          a product, imports it from a URL, or uploads a catalogue file below. Landed prices recalculate
-          automatically whenever supplier prices, exchange rates or freight rates change.
+          Connections (product feeds, eBay, Best Buy) are managed under Retailer integrations. Products imported from a connection
+          stay linked and are refreshed by the daily sync. Other prices update only when an administrator edits a product, imports it
+          from a URL, or uploads a catalogue file below. Landed prices recalculate whenever supplier prices, exchange rates or freight
+          rates change.
         </p>
       </div>
+      <SyncRuns />
+      <ImportFromRetailers />
       <div className="grid gap-5 md:grid-cols-2">
         <div className="card p-5 text-sm">
           <h3 className="font-bold text-navy-900">Price checks due ({stale.length})</h3>
-          <p className="text-xs text-slate-500">Supplier price last checked more than 7 days ago.</p>
+          <p className="text-xs text-slate-500">Real listings within a week of leaving the shop (price checks older than {maxAge} days are hidden).</p>
           <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto">{stale.map((p) => <li key={p.id} className="flex justify-between gap-2"><span className="truncate">{p.name}</span><span className="text-slate-500">{p.priceCheckedAt.slice(0, 10)}</span></li>)}</ul>
-          {!stale.length && <p className="mt-2 text-emerald-700">All prices checked within 7 days.</p>}
+          {!stale.length && <p className="mt-2 text-emerald-700">No real listing is close to the limit.</p>}
         </div>
         <div className="card p-5 text-sm">
           <h3 className="font-bold text-navy-900">Possible duplicates ({dupes.length})</h3>

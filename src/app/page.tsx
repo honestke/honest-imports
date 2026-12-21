@@ -65,7 +65,7 @@ function TrustRow({ items }: { items: (string | React.ReactNode)[][] }) {
 export default function Home() {
   const kes = useMoney();
   const router = useRouter();
-  const { products, price, view: settings, ships, carrier } = useStore();
+  const { listed: products, price, view: settings, ships, carrier } = useStore();
   const mk = settings.market!;
   const [cat, setCat] = useState("All");
   const [origin, setOrigin] = useState<"All" | "US" | "UK">("All");

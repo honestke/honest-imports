@@ -10,7 +10,7 @@ import { Summary, useCartTotals } from "@/components/CartTotals";
 
 export default function CartPage() {
   const kes = useMoney();
-  const { hydrated, updateCart, removeFromCart, now } = useStore();
+  const { hydrated, updateCart, removeFromCart, now, hidden, catalogSource } = useStore();
   const t = useCartTotals();
 
   if (!hydrated) return <div className="container-x py-16 text-slate-500">Loading cart…</div>;
@@ -39,6 +39,9 @@ export default function CartPage() {
                   <div>
                     <Link href={`/product/${p.id}`} className="font-bold text-navy-900 hover:underline">{p.name}</Link>
                     <div className="text-xs text-slate-500">{p.condition} · {p.retailer} · {p.country}</div>
+                    {catalogSource === "server" && !p.tags.includes("customer-import") && hidden(p) && (
+                      <div className="mt-1 text-xs font-semibold text-amber-700">No longer in the shop: its retailer details couldn&apos;t be confirmed. Please remove it.</div>
+                    )}
                   </div>
                   <button onClick={() => removeFromCart(p.id)} aria-label={`Remove ${p.name}`} className="rounded p-1 text-slate-400 hover:text-red-600">
                     <TrashIcon />
