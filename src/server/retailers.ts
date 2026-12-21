@@ -23,6 +23,12 @@ import { OrderError } from "./orders";
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback);
 const countries = (v: unknown): Country[] => (Array.isArray(v) ? (["US", "UK"] as Country[]).filter((c) => v.includes(c)) : []);
+/** Host plus a country path (apple.com/uk), so one company's country stores can be separate records. */
+const siteKey = (u: string) => {
+  const x = new URL(u);
+  const seg = x.pathname.split("/")[1]?.toLowerCase() ?? "";
+  return x.hostname.replace(/^www\./, "") + (/^(us|uk|gb)$/.test(seg) ? "/" + seg : "");
+};
 const url = (v: unknown) => {
   const s = str(v, 300);
   if (!s) return "";
@@ -64,9 +70,9 @@ export async function createRetailer(b: Record<string, unknown>) {
   if (!website) throw new OrderError("Enter the retailer's official website (https://…).");
   const id = slug(name);
   const existing = await getRetailers();
-  const host = new URL(website).hostname.replace(/^www\./, "");
+  const host = siteKey(website);
   if (existing.some((r) => r.id === id)) throw new OrderError(`${name} is already in the network.`, 409);
-  const dupe = existing.find((r) => r.website && new URL(r.website).hostname.replace(/^www\./, "") === host);
+  const dupe = existing.find((r) => r.website && siteKey(r.website) === host);
   if (dupe) throw new OrderError(`${host} already belongs to ${dupe.name}.`, 409);
   const at = new Date().toISOString();
   const r = blankRetailer(name, at, {
