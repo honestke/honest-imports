@@ -228,6 +228,7 @@ function Orders() {
               <span className="font-mono font-bold">{o.id}</span>
               <span>{o.customer.name} · {o.customer.phone}</span>
               <span className={`chip ${isPaid(o.payment.status) ? "bg-emerald-50 text-emerald-700" : o.cancelledAt ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800"}`}>{o.cancelledAt ? "Cancelled by customer" : isPaid(o.payment.status) ? "Paid" : o.payment.status}</span>
+              {o.refundsDue?.some((r) => !r.refundedAt) && <span className="chip bg-red-50 text-red-700">Refund due</span>}
               <span className="text-slate-600">{ORDER_STAGES[s]}</span>
               <span className="font-semibold">{om(o, o.total)}</span>
             </button>

@@ -2,8 +2,9 @@ import { isPaid } from "@/lib/settlement";
 import { ORDER_STAGES, type Carrier, type Procurement, type ProcurementStatus } from "@/lib/types";
 import { requireAdmin } from "@/server/auth";
 import { audit, db } from "@/server/db";
-import { OrderError, applyPaid, mutateOrder } from "@/server/orders";
-import { recordPaid, recordRetailerPaid } from "@/server/ledger";
+import { OrderError, getOrder, mutateOrder } from "@/server/orders";
+import { acceptPayment } from "@/server/accept";
+import { recordRetailerPaid } from "@/server/ledger";
 
 const CARRIERS: Carrier[] = ["DHL Express", "DHL Global Forwarding", "Maersk"];
 
@@ -36,17 +37,17 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[
       if (!/^[A-Z0-9]{10}$/.test(receipt)) throw new OrderError("Enter the 10-character M-Pesa receipt.");
       const dupe = (await db().query(`SELECT order_id FROM payments WHERE receipt = $1`, [receipt])) as { order_id: string }[];
       if (dupe[0]) throw new OrderError(`Receipt ${receipt} is already recorded on order ${dupe[0].order_id}.`, 409);
-      order = await mutateOrder(id, (o) => {
-        if (isPaid(o.payment.status)) throw new OrderError("This order is already paid.", 409);
-        return applyPaid(o, receipt, "M-Pesa payment checked on statement by staff");
-      });
+      const current = await getOrder(id);
+      if (!current) throw new OrderError("Order not found.", 404);
+      if (isPaid(current.payment.status)) throw new OrderError("This order is already paid.", 409);
+      order = (await acceptPayment(id, { ref: receipt, provider: "mpesa (recorded by staff)", note: "M-Pesa payment checked on statement by staff" })).order;
       await db().query(`INSERT INTO payments (order_id, provider, amount, phone, status, receipt) VALUES ($1, 'manual', $2, $3, 'paid', $4)`, [
         id,
         order.total,
         order.customer.phone,
         receipt,
       ]);
-      await recordPaid(order, receipt, "mpesa (recorded by staff)");
+
     } else if (b.action === "add_event") {
       const stage = Number(b.stage);
       if (!Number.isInteger(stage) || stage < 0 || stage >= ORDER_STAGES.length) throw new OrderError("Unknown stage.");
@@ -74,7 +75,7 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/admin/orders/[
       });
       const bought = order.procurement?.[index];
       if (status === "Purchased from supplier" && bought?.paid && bought.supplierOrderRef)
-        await recordRetailerPaid(id, bought.supplierOrderRef, bought.paid.amount, bought.paid.currency, bought.retailer);
+        await recordRetailerPaid(id, index, bought.supplierOrderRef, bought.paid.amount, bought.paid.currency, bought.retailer);
     } else if (b.action === "add_shipment") {
       const carrier = b.carrier as Carrier;
       if (!CARRIERS.includes(carrier)) throw new OrderError("Choose DHL Express, DHL Global Forwarding or Maersk.");

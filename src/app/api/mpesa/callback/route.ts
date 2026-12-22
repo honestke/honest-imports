@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { audit, db, ensureDb } from "@/server/db";
-import { applyPaid, mutateOrder, setPaymentStatus } from "@/server/orders";
-import { recordPaid } from "@/server/ledger";
+import { acceptPayment } from "@/server/accept";
+import { mutateOrder, setPaymentStatus } from "@/server/orders";
 
 /**
  * Daraja posts the STK result here. This is the only automatic path that can
@@ -38,6 +38,9 @@ export async function POST(request: Request) {
     amount: number;
   }[];
   if (!pending[0]) {
+    // A repeat of a payment already marked paid: make sure the order got it (harmless if it did).
+    const done = (await sql.query(`SELECT order_id, receipt FROM payments WHERE checkout_request_id = $1 AND status = 'paid'`, [cb.CheckoutRequestID])) as { order_id: string; receipt: string }[];
+    if (done[0]) await acceptPayment(done[0].order_id, { ref: done[0].receipt, provider: "mpesa", note: "M-Pesa payment received" });
     await audit("mpesa", "callback_unmatched_or_repeat", "payments", cb.CheckoutRequestID, { code });
     return ok();
   }
@@ -56,8 +59,7 @@ export async function POST(request: Request) {
   if (!updated.length) return ok(); // a concurrent duplicate got there first
 
   if (status === "paid") {
-    const paid = await mutateOrder(order_id, (o) => applyPaid(o, receipt!, "M-Pesa payment received"));
-    await recordPaid(paid, receipt!, "mpesa");
+    await acceptPayment(order_id, { ref: receipt!, provider: "mpesa", note: "M-Pesa payment received" });
   } else if (status === "amount_mismatch") {
     // money arrived but not the expected amount: staff must review, never auto-confirm
     await mutateOrder(order_id, (o) => setPaymentStatus(o, "Payment pending"));

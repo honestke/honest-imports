@@ -15,8 +15,9 @@ import { db, ensureDb } from "./db";
  *  revenue           handling, service fee and rounding kept by HONEST IMPORTS
  *  retailer_paid     what staff actually paid the retailer (retailer currency)
  *  refund            money returned to the customer (negative)
+ *  refund_due        a payment received for an order already paid or cancelled
  */
-export type LedgerKind = "customer_payment" | "owed_retailer" | "pass_through" | "revenue" | "retailer_paid" | "refund";
+export type LedgerKind = "customer_payment" | "owed_retailer" | "pass_through" | "revenue" | "retailer_paid" | "refund" | "refund_due";
 
 export interface LedgerEntry {
   at: string;
@@ -50,10 +51,41 @@ export async function recordPaid(o: Order, ref: string, provider: string, at?: s
   }
 }
 
-/** Staff bought an item from the retailer. */
-export async function recordRetailerPaid(orderId: string, retailerOrderRef: string, amount: number, currency: string, retailer: string) {
+/** Money for an order already paid or cancelled: received, but owed back. Never revenue. */
+export async function recordExtraPayment(o: Order, ref: string, provider: string, reason: string, at?: string) {
   await ensureDb();
-  await add(orderId, "retailer_paid", amount, currency, retailerOrderRef, retailer);
+  const c = orderCurrency(o);
+  await add(o.id, "customer_payment", o.total, c, ref, provider, at);
+  await add(o.id, "refund_due", o.total, c, ref, reason, at);
+}
+
+/** Staff bought an item from the retailer. One entry per order item; saving it again corrects it. */
+export async function recordRetailerPaid(orderId: string, item: number, retailerOrderRef: string, amount: number, currency: string, retailer: string) {
+  await ensureDb();
+  await db().query(
+    `INSERT INTO ledger_entries (order_id, kind, amount, currency, ref, note) VALUES ($1, 'retailer_paid', $2, $3, $4, $5)
+     ON CONFLICT (order_id, kind, ref) DO UPDATE SET amount = EXCLUDED.amount, currency = EXCLUDED.currency, note = EXCLUDED.note`,
+    [orderId, Math.round(amount * 100) / 100, currency, `item-${item + 1}`, `${retailer} · order ${retailerOrderRef}`],
+  );
+}
+
+/** What the customer has paid on this order minus refunds already recorded. */
+export async function refundable(orderId: string, currency: string): Promise<number> {
+  await ensureDb();
+  const r = (await db().query(
+    `SELECT COALESCE(sum(amount), 0)::float AS n FROM ledger_entries WHERE order_id = $1 AND currency = $2 AND kind IN ('customer_payment', 'refund')`,
+    [orderId, currency],
+  )) as { n: number }[];
+  return r[0]?.n ?? 0;
+}
+
+/** Orders holding money that must go back to the customer. */
+export async function refundsDue() {
+  await ensureDb();
+  const rows = (await db().query(`SELECT data FROM orders WHERE jsonb_array_length(COALESCE(data->'refundsDue', '[]'::jsonb)) > 0`)) as { data: Order }[];
+  return rows.flatMap(({ data: o }) =>
+    o.refundsDue!.filter((r) => !r.refundedAt).map((r) => ({ ...r, orderId: o.id, customer: o.customer.name, phone: o.customer.phone })),
+  );
 }
 
 export async function recordRefund(orderId: string, amount: number, currency: string, ref: string, note: string) {
@@ -83,5 +115,5 @@ export async function ledgerSummary() {
      FROM ledger_entries GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 3`,
   )) as { month: string; currency: string; kind: LedgerKind; amount: number; n: number }[];
   const recent = (await db().query(`SELECT at::text, order_id, kind, amount::float, currency, ref, note FROM ledger_entries ORDER BY at DESC, id DESC LIMIT 60`)) as LedgerEntry[];
-  return { totals, recent };
+  return { totals, recent, refundsDue: await refundsDue() };
 }

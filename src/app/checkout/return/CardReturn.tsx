@@ -55,6 +55,12 @@ export function CardReturn() {
     if (r.outcome === "paid") {
       title = "Payment confirmed";
       body = "Paystack has confirmed your card payment. We'll now buy your item from the retailer.";
+    } else if (r.outcome === "refund_due") {
+      title = "This payment needs to be returned to you";
+      body = "Paystack took this payment, but the order was already paid or cancelled. Our team has been told to refund it.";
+    } else if (r.outcome === "cancelled") {
+      title = "This payment page was closed";
+      body = "No payment was taken.";
     } else if (r.outcome === "failed") {
       title = "The card payment didn't go through";
       body = "You haven't been charged for this attempt. You can try again from your order's tracking page or contact us.";

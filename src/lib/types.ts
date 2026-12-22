@@ -382,6 +382,8 @@ export interface Order {
   shipments?: Shipment[];
   /** The customer cancelled the order before paying. Nothing is bought or charged after this. */
   cancelledAt?: string;
+  /** Confirmed payments that arrived when the order was already paid or cancelled. Owed back to the customer. */
+  refundsDue?: { ref: string; provider: string; amount: number; currency: string; reason: string; at: string; refundedAt?: string; refundRef?: string }[];
   events: TrackingEvent[];
 }
 

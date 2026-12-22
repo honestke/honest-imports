@@ -22,7 +22,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/orders/[id]/can
   if (!(await closeOpenCardAttempts(order.id)))
     return Response.json({ ok: false, reason: "A card payment for this order was started in the last 30 minutes. Please wait, or finish paying, before cancelling." }, { status: 409 });
   const open = (await db().query(`SELECT 1 FROM payments WHERE order_id = $1 AND status IN ('pending', 'paid', 'amount_mismatch')`, [order.id])) as unknown[];
-  if (isPaid(order.payment.status) || open.length)
+  if (isPaid(order.payment.status) || order.payment.status === "Refunded" || open.length)
     return Response.json({ ok: false, reason: "This order has a payment that is paid or still being processed, so it can't be cancelled here. Please contact us." }, { status: 409 });
   try {
     const at = new Date().toISOString();

@@ -4,8 +4,8 @@ import { PAYMENT_PROVIDERS } from "@/lib/markets";
 import { isPaid } from "@/lib/settlement";
 import type { Order } from "@/lib/types";
 import { audit, db, ensureDb } from "./db";
-import { recordPaid } from "./ledger";
-import { OrderError, applyPaid, getOrder, mutateOrder, setPaymentStatus } from "./orders";
+import { acceptPayment } from "./accept";
+import { OrderError, getOrder, mutateOrder, setPaymentStatus } from "./orders";
 
 /**
  * Card payments through Paystack's hosted checkout.
@@ -43,10 +43,13 @@ const SUBUNIT = 100; // KES, NGN, GHS, ZAR and USD are all charged in hundredths
 /** Start a card payment for an order. Returns Paystack's hosted checkout URL. */
 export async function startCardPayment(orderId: string, returnUrl: string) {
   await ensureDb();
+  // An earlier attempt may have gone through already: find out before charging again.
+  await settlePending(orderId);
   const o = await getOrder(orderId);
   if (!o) throw new OrderError("Order not found.", 404);
   if (o.cancelledAt) throw new OrderError("This order was cancelled.", 409);
   if (isPaid(o.payment.status)) throw new OrderError("This order is already paid.", 409);
+  if (o.payment.status === "Refunded") throw new OrderError("This order was refunded.", 409);
   if (o.payment.method !== "Card") throw new OrderError("This order is set to be paid another way.", 409);
   const currency = o.currency ?? "KES";
   if (!PAYMENT_PROVIDERS.card.currencies!.includes(currency)) throw new OrderError(`Cards can't be charged in ${currency} here.`, 409);
@@ -91,39 +94,34 @@ export async function settleCardPayment(reference: string): Promise<{ order: Ord
   if (!row) throw new OrderError("Unknown payment reference.", 404);
   const order0 = await getOrder(row.order_id);
   if (!order0) throw new OrderError("Order not found.", 404);
+  const accept = (at?: string) => acceptPayment(row.order_id, { ref: reference, provider: "paystack", note: "Card payment confirmed by Paystack", at });
+  // Already confirmed. Applying it again is harmless, and finishes the job if the first run was interrupted.
+  if (row.status === "paid") return accept();
+  // "cancelled" attempts are still checked: the customer may have paid on a page left open.
   if (row.status !== "pending" && row.status !== "cancelled") return { order: order0, outcome: row.status };
 
   const v = (await call<Verify>(`/transaction/verify/${encodeURIComponent(reference)}`)).data;
-
-  // The order was cancelled while this checkout page was still open, and the customer paid anyway: flag for a refund.
-  if (row.status === "cancelled") {
-    if (v.status !== "success") return { order: order0, outcome: "cancelled" };
-    const moved = (await db().query(
-      `UPDATE payments SET status = 'paid_after_cancel', receipt = $2, raw = $3, updated_at = now() WHERE provider = 'paystack' AND checkout_request_id = $1 AND status = 'cancelled' RETURNING id`,
-      [reference, `PSK-${reference}`, JSON.stringify(v)],
-    )) as unknown[];
-    if (moved.length) await audit("paystack", "paid_after_cancel", "orders", row.order_id, { reference, amount: v.amount, currency: v.currency, action: "refund the customer" });
-    return { order: order0, outcome: "paid_after_cancel" };
-  }
   const currency = order0.currency ?? "KES";
   let outcome: "paid" | "amount_mismatch" | "failed" | "pending";
   if (v.status === "success") outcome = v.amount === Math.round(row.amount * SUBUNIT) && v.currency === currency ? "paid" : "amount_mismatch";
   else if (v.status === "failed" || v.status === "reversed") outcome = "failed";
   else outcome = "pending"; // ongoing, queued or abandoned (the customer may still finish): check again later
 
-  if (outcome === "pending") return { order: order0, outcome };
+  if (outcome === "pending") return { order: order0, outcome: row.status };
   const updated = (await db().query(
     `UPDATE payments SET status = $2, receipt = $3, result_desc = $4, raw = $5, updated_at = now()
-     WHERE provider = 'paystack' AND checkout_request_id = $1 AND status = 'pending' RETURNING id`,
+     WHERE provider = 'paystack' AND checkout_request_id = $1 AND status IN ('pending', 'cancelled') RETURNING id`,
     [reference, outcome, outcome === "paid" ? `PSK-${reference}` : null, v.gateway_response ?? v.status, JSON.stringify(v)],
   )) as unknown[];
+  if (outcome === "paid") {
+    const r = await accept(v.paid_at);
+    if (updated.length) await audit("paystack", `payment_${r.outcome}`, "orders", row.order_id, { reference, amount: v.amount, currency: v.currency });
+    return r;
+  }
   if (!updated.length) return { order: (await getOrder(row.order_id))!, outcome }; // a concurrent check got there first
 
   let order = order0;
-  if (outcome === "paid") {
-    order = await mutateOrder(row.order_id, (o) => applyPaid(o, reference, "Card payment confirmed by Paystack"));
-    await recordPaid(order, reference, "paystack", v.paid_at);
-  } else if (outcome === "amount_mismatch") {
+  if (outcome === "amount_mismatch") {
     // Money arrived but not the expected amount or currency: staff must review, never auto-confirm.
     order = await mutateOrder(row.order_id, (o) => setPaymentStatus(o, "Payment pending"));
   } else {
@@ -146,7 +144,7 @@ export function validSignature(raw: string, signature: string | null) {
 /**
  * Before a customer cancels: settle open card attempts with Paystack. Attempts
  * Paystack reports as unpaid and older than 30 minutes are closed as
- * "cancelled"; if one is paid later anyway, settleCardPayment flags it for a refund.
+ * "cancelled"; if one is paid later anyway, acceptPayment lists it as a refund due.
  * Returns true when no card attempt is still open.
  */
 export async function closeOpenCardAttempts(orderId: string) {

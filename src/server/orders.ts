@@ -186,7 +186,7 @@ export async function createOrder(input: NewOrderInput, idempotencyKey: string |
 /** What a customer may see: no internal money split or buying notes. */
 export function publicView(o: Order) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { split, procurement, ...rest } = o;
+  const { split, procurement, refundsDue, ...rest } = o;
   return rest;
 }
 
@@ -229,4 +229,6 @@ export function applyPaid(o: Order, receipt: string, note: string): Order {
   };
 }
 
-export const setPaymentStatus = (o: Order, status: PaymentStatus): Order => (isPaid(o.payment.status) ? o : { ...o, payment: { ...o.payment, status } });
+/** Never downgrades a paid, refunded or cancelled order. */
+export const setPaymentStatus = (o: Order, status: PaymentStatus): Order =>
+  isPaid(o.payment.status) || o.payment.status === "Refunded" || o.cancelledAt ? o : { ...o, payment: { ...o.payment, status } };

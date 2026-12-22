@@ -6,7 +6,8 @@ import { PAYMENT_PROVIDERS } from "@/lib/markets";
 import { useStore } from "@/lib/store";
 import { useAdmin } from "./AdminContext";
 
-type Kind = "customer_payment" | "owed_retailer" | "pass_through" | "revenue" | "retailer_paid" | "refund";
+type Kind = "customer_payment" | "owed_retailer" | "pass_through" | "revenue" | "retailer_paid" | "refund" | "refund_due";
+interface Due { orderId: string; customer: string; phone: string; ref: string; provider: string; amount: number; currency: string; reason: string; at: string }
 interface Total { month: string; currency: string; kind: Kind; amount: number; n: number }
 interface Entry { at: string; order_id: string; kind: Kind; amount: number; currency: string; ref: string; note: string | null }
 
@@ -17,15 +18,16 @@ const KIND: Record<Kind, string> = {
   pass_through: "Pass-through (freight, taxes, clearance, delivery)",
   revenue: "HONEST IMPORTS revenue (fees, margin)",
   refund: "Refunded to customers",
+  refund_due: "Extra payments to return",
 };
-const ORDER: Kind[] = ["customer_payment", "owed_retailer", "retailer_paid", "pass_through", "revenue", "refund"];
+const ORDER: Kind[] = ["customer_payment", "owed_retailer", "retailer_paid", "pass_through", "revenue", "refund_due", "refund"];
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 /** Admin → Revenue: the ledger, with retailer money, pass-through and own revenue kept apart. */
 export function RevenuePanel() {
   const store = useStore();
   const { call } = useAdmin();
-  const [data, setData] = useState<{ totals: Total[]; recent: Entry[]; backfilled: number } | null>(null);
+  const [data, setData] = useState<{ totals: Total[]; recent: Entry[]; refundsDue: Due[]; backfilled: number } | null>(null);
   const [msg, setMsg] = useState("");
   const [refund, setRefund] = useState({ orderId: "", amount: "", ref: "", note: "" });
 
@@ -72,6 +74,17 @@ export function RevenuePanel() {
         </div>
       </div>
 
+      {!!data?.refundsDue.length && (
+        <div className="rounded-lg bg-red-50 p-4 text-red-800">
+          <h3 className="font-bold">Refunds to make ({data.refundsDue.length})</h3>
+          <p className="text-xs">These payments came in for orders already paid or cancelled. Return the money, then record it below.</p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {data.refundsDue.map((d) => (
+              <li key={d.ref}><b className="font-mono">{d.orderId}</b> · {fmt(d.amount, d.currency)} · {d.customer}, {d.phone} · {d.reason} · {d.provider} <span className="font-mono">{d.ref}</span></li>
+            ))}
+          </ul>
+        </div>
+      )}
       {msg && <p className="rounded-lg bg-navy-50 px-3 py-2">{msg}</p>}
       {data?.backfilled ? <p className="text-xs text-slate-500">{data.backfilled} paid order(s) from before the ledger were added.</p> : null}
 
@@ -100,7 +113,7 @@ export function RevenuePanel() {
         onSubmit={async (e) => {
           e.preventDefault();
           try {
-            const j = await call<{ totals: Total[]; recent: Entry[] }>("/api/admin/ledger", { method: "POST", body: JSON.stringify({ ...refund, amount: Number(refund.amount) }) });
+            const j = await call<{ totals: Total[]; recent: Entry[]; refundsDue: Due[] }>("/api/admin/ledger", { method: "POST", body: JSON.stringify({ ...refund, amount: Number(refund.amount) }) });
             setData((d) => ({ backfilled: d?.backfilled ?? 0, ...j }));
             setRefund({ orderId: "", amount: "", ref: "", note: "" });
             setMsg("Refund recorded.");
